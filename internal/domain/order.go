@@ -25,6 +25,15 @@ type Order struct {
 	DeliveryStatus DeliveryStatus
 	PaymentStatus  string
 	Currency       string
+	RecipientName  string
+	Phone          string
+	FirstAddress   string
+	SecondAddress  string
+	City           string
+	State          string
+	PostalCode     string
+	Country        string
+
 	DiscountAmount int64
 	OrderedAt      *time.Time
 	DeliveredAt    *time.Time

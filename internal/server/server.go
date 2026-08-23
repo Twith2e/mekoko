@@ -1,13 +1,14 @@
 package server
 
 import (
+	"context"
 	"mekoko/internal/config"
 	"net/http"
 	"time"
 )
 
-func NewServer(cfg config.Config) (*http.Server, error) {
-	router, err := NewRouter(cfg)
+func NewServer(ctx context.Context, cfg config.Config) (*http.Server, error) {
+	router, err := NewRouter(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

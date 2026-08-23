@@ -34,7 +34,6 @@ func (r *Repository) AddProduct(ctx context.Context, newProduct NewProduct) (*do
 		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING id, public_id, name, description, discount_percentage, base_price, slug
 	`
-
 	var product domain.Product
 
 	if err := r.db.QueryRowContext(ctx, query, newProduct.PublicID, newProduct.Name, newProduct.Description, newProduct.DiscountPercentage, newProduct.BasePrice, newProduct.Slug).Scan(&product.ID, &product.PublicID, &product.Name, &product.Description, &product.DiscountPercentage, &product.BasePrice, &product.Slug); err != nil {

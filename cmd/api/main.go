@@ -22,7 +22,7 @@ func run(ctx context.Context) error {
 	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt)
 	defer cancel()
 
-	srv, err := server.NewServer(cfg)
+	srv, err := server.NewServer(ctx, cfg)
 	if err != nil {
 		return err
 	}

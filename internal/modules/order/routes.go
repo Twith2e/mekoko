@@ -7,5 +7,7 @@ func RegisterRoutes(rg *gin.RouterGroup, authGuard gin.HandlerFunc, handler *Han
 
 	{
 		order.POST("/create", handler.CreateOrder)
+		order.GET("", handler.ListOrders)
+		order.GET("/:public_id", handler.GetOrder)
 	}
 }

@@ -271,8 +271,8 @@ func (r *Repository) GetPasswordResetAttemptCount(ctx context.Context, userID in
 
 func (r *Repository) CreateOutgoingEmail(ctx context.Context, PublicID, subject, provider string, recipient int64, emailStruct domain.Email) (int64, error) {
 	query := `
-		INSERT INTO outgoing_emails (public_id, subject, provider, recipient, email_struct)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO outgoing_emails (public_id, subject, provider, recipient, email_struct, status)
+		VALUES ($1, $2, $3, $4, $5, 'pending')
 		RETURNING id
 	`
 

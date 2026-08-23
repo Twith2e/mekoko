@@ -20,6 +20,8 @@ type Config struct {
 	CloudinaryCloudName string
 	CloudinaryApiKey    string
 	CloudinaryApiSecret string
+	PaystackSecretKey   string
+	PaystackBaseURL     string
 }
 
 func Load() Config {
@@ -38,6 +40,8 @@ func Load() Config {
 		CloudinaryCloudName: getEnv("CLOUDINARY_CLOUD_NAME", ""),
 		CloudinaryApiKey:    getEnv("CLOUDINARY_API_KEY", ""),
 		CloudinaryApiSecret: getEnv("CLOUDINARY_API_SECRET", ""),
+		PaystackSecretKey:   getEnv("PAYSTACK_SECRET_KEY", ""),
+		PaystackBaseURL:     getEnv("PAYSTACK_BASE_URL", "https://api.paystack.co"),
 	}
 }
 

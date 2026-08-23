@@ -1,2 +1,2 @@
 ALTER TABLE products
-DROP CONSTRAINT products_slug_unique;
+DROP CONSTRAINT IF EXISTS products_slug_unique;

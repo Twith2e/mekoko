@@ -81,3 +81,39 @@ func (h *Handler) FetchAllCartItems(c *gin.Context) {
 		Data:    &cartItems,
 	})
 }
+
+func (h *Handler) RemoveFromCart(c *gin.Context) {
+	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
+	if pid == "" {
+		mapped := response.MapError(appErr.ErrUnauthorized)
+		c.AbortWithStatusJSON(mapped.Status, response.APIResponse[any]{
+			Status: "error",
+			Error:  &mapped.Error,
+		})
+		return
+	}
+
+	cartItemID := strings.TrimSpace(c.Param("id"))
+	if cartItemID == "" {
+		mapped := response.MapError(appErr.ErrInvalidRequestBody)
+		c.AbortWithStatusJSON(mapped.Status, response.APIResponse[any]{
+			Status: "error",
+			Error:  &mapped.Error,
+		})
+		return
+	}
+
+	if err := h.service.RemoveFromCart(c.Request.Context(), pid, cartItemID); err != nil {
+		mapped := response.MapError(err)
+		c.AbortWithStatusJSON(mapped.Status, response.APIResponse[any]{
+			Status: "error",
+			Error:  &mapped.Error,
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, response.APIResponse[any]{
+		Status:  "success",
+		Message: "Cart item successfully removed",
+	})
+}

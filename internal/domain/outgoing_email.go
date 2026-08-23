@@ -10,7 +10,7 @@ type OutgoingEmail struct {
 	Recipient        int64
 	ReasonForFailure string
 	Status           string
-	EmailStruct      interface{}
+	EmailStruct      Email
 	LastRetryAt      time.Time
 	DeliveredAt      time.Time
 	RetryCount       int

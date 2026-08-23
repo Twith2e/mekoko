@@ -9,12 +9,13 @@ import (
 )
 
 type Service struct {
-	repo *Repository
-	db   *sql.DB
+	repo        *Repository
+	db          *sql.DB
+	userService UserService
 }
 
-func NewService(repo *Repository, db *sql.DB) *Service {
-	return &Service{repo: repo, db: db}
+func NewService(repo *Repository, db *sql.DB, userService UserService) *Service {
+	return &Service{repo: repo, db: db, userService: userService}
 }
 
 func (s *Service) AddToCart(ctx context.Context, userPublicID string, payload AddToCartRequest) error {
@@ -49,4 +50,16 @@ func (s *Service) FetchAllCartItems(ctx context.Context, userPublicID string) ([
 	}
 
 	return cartItems, nil
+}
+
+func (s *Service) RemoveFromCart(ctx context.Context, userPublicID string, cartItemID string) error {
+	user, err := s.userService.GetProfile(ctx, userPublicID)
+	if err != nil {
+		return err
+	}
+
+	if err := s.repo.RemoveFromCart(ctx, cartItemID, user.ID); err != nil {
+		return err
+	}
+	return nil
 }

@@ -113,7 +113,7 @@ func (s *Service) Register(ctx context.Context, req RegistrationRequest, role st
 	tokens := Tokens{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
-		ExpiresAt:    expiresAt,
+		ExpiresAt:    expiresAt, 
 	}
 
 	uat := UserAndTokens{
@@ -218,13 +218,16 @@ func (s *Service) ForgotPassword(ctx context.Context, payload ForgotPasswordRequ
 	user, err := s.repo.FindUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, appErr.ErrFindingUser) {
+			log.Printf("User not found: %v", err)
 			return nil
 		}
+		log.Printf("Failed to find user: %v", err)
 		return err
 	}
 
 	count, err := s.repo.GetPasswordResetAttemptCount(ctx, user.ID)
 	if err != nil {
+		log.Printf("Failed to get password reset attempt count: %v", err)
 		return err
 	}
 
@@ -234,6 +237,7 @@ func (s *Service) ForgotPassword(ctx context.Context, payload ForgotPasswordRequ
 
 	token, err := GenerateToken()
 	if err != nil {
+		log.Printf("Failed to generate token: %v", err)
 		return err
 	}
 
@@ -243,6 +247,7 @@ func (s *Service) ForgotPassword(ctx context.Context, payload ForgotPasswordRequ
 	url := s.clientBaseURL + "/password/reset/" + token
 
 	if err := s.repo.RecordPasswordResetAttempt(ctx, hashedToken, user.ID, expiresAt); err != nil {
+		log.Printf("Failed to record password reset attempt: %v", err)
 		return err
 	}
 
@@ -282,15 +287,18 @@ func (s *Service) ForgotPassword(ctx context.Context, payload ForgotPasswordRequ
 	}
 
 	if _, err = s.repo.CreateOutgoingEmail(ctx, outgoingEmailPID, subject, "Brevo", user.ID, emailPayload); err != nil {
+		log.Printf("Failed to create outgoing email: %v", err)
 		return err
 	}
 
 	id, err := s.emailSender.SendEmail(ctx, &emailPayload)
 	if err != nil {
+		log.Printf("Failed to send email: %v", err)
 		return err
 	}
 
 	if err := s.repo.UpdateOutgoingEmailOnResult(ctx, "successful", "", id, user.ID); err != nil {
+		log.Printf("Failed to update outgoing email on result: %v", err)
 		return err
 	}
 

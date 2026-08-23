@@ -7,5 +7,6 @@ func RegisterRoutes(rg *gin.RouterGroup, authGuard gin.HandlerFunc, handler *Han
 	{
 		cart.POST("/add", handler.AddToCart)
 		cart.GET("", handler.FetchAllCartItems)
+		cart.DELETE("/:id", handler.RemoveFromCart)
 	}
 }

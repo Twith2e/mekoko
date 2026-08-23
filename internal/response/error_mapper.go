@@ -1,6 +1,7 @@
 package response
 
 import (
+	"errors"
 	appErr "mekoko/internal/errors"
 	"net/http"
 )
@@ -80,7 +81,7 @@ func MapError(err error) ErrorMapping {
 			Status: http.StatusConflict,
 			Error: APIError{
 				Code:    "USER_ALREADY_EXISTS",
-				Message: appErr.ErrFindingUser.Error(),
+				Message: "User already exists. Please log in instead.",
 			},
 		}
 
@@ -174,7 +175,113 @@ func MapError(err error) ErrorMapping {
 			},
 		}
 
+	case appErr.ErrProfileNotFound:
+		return ErrorMapping{
+			Status: http.StatusNotFound,
+			Error: APIError{
+				Code:    "PROFILE_NOT_FOUND",
+				Message: appErr.ErrProfileNotFound.Error(),
+			},
+		}
+
+	case appErr.ErrFindingUser:
+		return ErrorMapping{
+			Status: http.StatusInternalServerError,
+			Error: APIError{
+				Code:    "FINDING_USER_ERROR",
+				Message: appErr.ErrFindingUser.Error(),
+			},
+		}
+
+	case appErr.ErrStockInsufficient:
+		return ErrorMapping{
+			Status: http.StatusBadRequest,
+			Error: APIError{
+				Code:    "STOCK_INSUFFICIENT",
+				Message: appErr.ErrStockInsufficient.Error(),
+			},
+		}
+
+	case appErr.ErrCreatingOrder:
+		return ErrorMapping{
+			Status: http.StatusInternalServerError,
+			Error: APIError{
+				Code:    "CREATING_ORDER_ERROR",
+				Message: appErr.ErrCreatingOrder.Error(),
+			},
+		}
+
+	case appErr.ErrServiceUnavailable:
+		return ErrorMapping{
+			Status: http.StatusServiceUnavailable,
+			Error: APIError{
+				Code:    "SERVICE_UNAVAILABLE",
+				Message: appErr.ErrServiceUnavailable.Error(),
+			},
+		}
+
+	case appErr.ErrOrderAlreadyPaid:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error: APIError{
+				Code:    "ORDER_ALREADY_PAID",
+				Message: appErr.ErrOrderAlreadyPaid.Error(),
+			},
+		}
+
+	case appErr.ErrPaymentNotFound:
+		return ErrorMapping{
+			Status: http.StatusNotFound,
+			Error: APIError{
+				Code:    "PAYMENT_NOT_FOUND",
+				Message: appErr.ErrPaymentNotFound.Error(),
+			},
+		}
+
+	case appErr.ErrCreatingPayment:
+		return ErrorMapping{
+			Status: http.StatusInternalServerError,
+			Error: APIError{
+				Code:    "CREATING_PAYMENT_ERROR",
+				Message: appErr.ErrCreatingPayment.Error(),
+			},
+		}
+
+	case appErr.ErrVerifyingTransaction:
+		return ErrorMapping{
+			Status: http.StatusInternalServerError,
+			Error: APIError{
+				Code:    "VERIFYING_TRANSACTION_ERROR",
+				Message: appErr.ErrVerifyingTransaction.Error(),
+			},
+		}
+
+	case appErr.ErrOrderNotFound:
+		return ErrorMapping{
+			Status: http.StatusNotFound,
+			Error: APIError{
+				Code:    "ORDER_NOT_FOUND",
+				Message: appErr.ErrOrderNotFound.Error(),
+			},
+		}
+
+	case appErr.ErrFindingPayment:
+		return ErrorMapping{
+			Status: http.StatusInternalServerError,
+			Error: APIError{
+				Code:    "FINDING_PAYMENT_ERROR",
+				Message: appErr.ErrFindingPayment.Error(),
+			},
+		}
+
 	default:
+		var paystackError *appErr.PaystackError
+		if errors.As(err, &paystackError) {
+			return ErrorMapping{
+				Status: paystackError.Status,
+				Error:  APIError{Code: "PAYSTACK_ERROR", Message: paystackError.Message},
+			}
+		}
 		return ErrorMapping{
 			Status: http.StatusInternalServerError,
 			Error: APIError{

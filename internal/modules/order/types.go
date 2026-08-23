@@ -41,6 +41,14 @@ type CreateOrder struct {
 	Currency       string
 	DeliveryStatus DeliveryStatus
 	PaymentStatus  PaymentStatus
+	RecipientName  string
+	Phone          string
+	FirstAddress   string
+	SecondAddress  string
+	City           string
+	State          string
+	PostalCode     string
+	Country        string
 	DiscountAmount int64
 	OrderedAt      time.Time
 }

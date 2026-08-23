@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
@@ -10,9 +11,12 @@ import (
 	"mekoko/internal/modules/auth"
 	"mekoko/internal/modules/cart"
 	"mekoko/internal/modules/order"
+	"mekoko/internal/modules/payment"
 	"mekoko/internal/modules/product"
+	"mekoko/internal/modules/user"
 	"mekoko/internal/modules/waitlist"
 	"mekoko/internal/providers/email"
+	paystackProvider "mekoko/internal/providers/payment"
 	tokenGenerator "mekoko/internal/providers/tokens"
 	"mekoko/internal/providers/upload"
 	"net/http"
@@ -23,7 +27,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func NewRouter(cfg config.Config) (*gin.Engine, error) {
+func NewRouter(ctx context.Context, cfg config.Config) (*gin.Engine, error) {
 	db, err := connectPostgresWithRetries(cfg.DBUrl, 5, time.Second)
 	if err != nil {
 		return nil, err
@@ -69,6 +73,11 @@ func NewRouter(cfg config.Config) (*gin.Engine, error) {
 	adminHandler := auth.NewHandler(authService, stringToBool(isProd))
 	auth.RegisterRoutes(apiV1, authGuard, adminGuard, authHandler, adminHandler)
 
+	userRepository := user.NewRepository(db)
+	userService := user.NewService(userRepository)
+	userHandler := user.NewHandler(userService)
+	user.RegisterRoutes(apiV1, authGuard, userHandler)
+
 	productRepository := product.NewRepository(db)
 	productService := product.NewService(productRepository, db)
 	productHandler := product.NewHandler(productService)
@@ -76,7 +85,7 @@ func NewRouter(cfg config.Config) (*gin.Engine, error) {
 	product.RegisterRoutes(apiV1, authGuard, adminGuard, productHandler, adminProductHandler)
 
 	cartRepository := cart.NewRepository(db)
-	cartService := cart.NewService(cartRepository, db)
+	cartService := cart.NewService(cartRepository, db, userService)
 	cartHandler := cart.NewHandler(cartService)
 	cart.RegisterRoutes(apiV1, authGuard, cartHandler)
 
@@ -84,6 +93,13 @@ func NewRouter(cfg config.Config) (*gin.Engine, error) {
 	orderService := order.NewService(orderRepository, db)
 	orderHandler := order.NewHandler(orderService)
 	order.RegisterRoutes(apiV1, authGuard, orderHandler)
+
+	paystackClient := paystackProvider.NewPaystack(cfg.PaystackSecretKey, cfg.PaystackBaseURL)
+	paymentRepository := payment.NewRepository(db)
+	paymentService := payment.NewService(paymentRepository, db, userService, orderService, paystackClient, cfg.MekokoClientBaseURL)
+	paymentHandler := payment.NewHandler(paymentService)
+	payment.RegisterRoutes(apiV1, authGuard, paymentHandler)
+	go payment.StartReconciliationJob(ctx, paymentService)
 
 	waitlistRepository := waitlist.NewRepository(db)
 	waitlistService := waitlist.NewService(waitlistRepository, brevo, cfg.AppName, cfg.EmailSender)

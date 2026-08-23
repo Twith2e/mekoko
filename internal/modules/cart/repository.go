@@ -28,8 +28,8 @@ func WithTx(db *sql.Tx) *Repository {
 
 func (r *Repository) FindUserByPublicID(ctx context.Context, userPublicID string) (*domain.User, error) {
 	query := `
-		SELECT id, public_id, email, password_hash 
-		FROM users 
+		SELECT id, public_id, email, password_hash
+		FROM users
 		WHERE public_id = $1
 	`
 
@@ -85,7 +85,7 @@ func (r *Repository) FetchAllCartItems(ctx context.Context, user_id int64) ([]Ca
 		FROM cart_items
 		JOIN product_variants ON cart_items.variant_id = product_variants.id
 		JOIN products ON product_variants.product_id = products.id
-		WHERE user_id = $1 
+		WHERE user_id = $1
 	`
 
 	carts := make([]CartForUI, 0)
@@ -110,4 +110,15 @@ func (r *Repository) FetchAllCartItems(ctx context.Context, user_id int64) ([]Ca
 	}
 
 	return carts, nil
+}
+
+func (r *Repository) RemoveFromCart(ctx context.Context, cartItemID string, userID int64) error {
+	query := `
+		DELETE FROM cart_items
+		WHERE public_id = $1 AND user_id = $2
+	`
+	if _, err := r.db.ExecContext(ctx, query, cartItemID, userID); err != nil {
+		return err
+	}
+	return nil
 }
