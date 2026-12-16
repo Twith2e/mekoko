@@ -1,6 +1,9 @@
 package payment
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type PaystackChannel string
 
@@ -82,7 +85,7 @@ type VerifyPaymentData struct {
 	Domain             string                     `json:"domain"`
 	Status             PaymentStatus              `json:"status"`
 	Reference          string                     `json:"reference"`
-	ReceiptNumber      *string                    `json:"receipt_number"`
+	ReceiptNumber      json.RawMessage            `json:"receipt_number"`
 	Amount             int64                      `json:"amount"`
 	Message            *string                    `json:"message"`
 	GatewayResponse    string                     `json:"gateway_response"`
@@ -90,7 +93,7 @@ type VerifyPaymentData struct {
 	Channel            string                     `json:"channel"`
 	Currency           string                     `json:"currency"`
 	IPAddress          string                     `json:"ip_address"`
-	Metadata           string                     `json:"metadata"`
+	Metadata           json.RawMessage            `json:"metadata"`
 	Log                VerifyPaymentLog           `json:"log"`
 	Fees               int64                      `json:"fees"`
 	FeesSplit          any                        `json:"fees_split"`
@@ -163,7 +166,7 @@ type VerifyTransactionData struct {
 	Domain             string                         `json:"domain"`
 	Status             string                         `json:"status"`
 	Reference          string                         `json:"reference"`
-	ReceiptNumber      *int64                         `json:"receipt_number"`
+	ReceiptNumber      json.RawMessage                `json:"receipt_number"`
 	Amount             int64                          `json:"amount"`
 	GatewayResponse    string                         `json:"gateway_response"`
 	PaidAt             string                         `json:"paid_at"`
@@ -171,7 +174,7 @@ type VerifyTransactionData struct {
 	Channel            string                         `json:"channel"`
 	Currency           string                         `json:"currency"`
 	IPAddress          string                         `json:"ip_address"`
-	Metadata           string                         `json:"metadata"`
+	Metadata           json.RawMessage                `json:"metadata"`
 	Log                VerifyTransactionLog           `json:"log"`
 	Fees               int64                          `json:"fees"`
 	FeesSplit          any                            `json:"fees_split"`
