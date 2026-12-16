@@ -11,6 +11,7 @@ import (
 	"mekoko/internal/domain"
 	appErr "mekoko/internal/errors"
 	"mekoko/internal/hasher"
+	"mekoko/internal/outbox"
 	"strings"
 	"time"
 
@@ -20,21 +21,28 @@ import (
 //go:embed templates/password_reset.html
 var passwordReset string
 
+// passwordResetTTL is how long a password reset link works.
+const passwordResetTTL = 15 * time.Minute
+
 type Service struct {
 	repo           *Repository
 	db             *sql.DB
 	tokenGenerator TokenGenerator
-	emailSender    EmailSender
+	emailFrom      string
+	mailer         Notifier
 	clientBaseURL  string
 	appName        string
 }
 
-func NewService(repo *Repository, db *sql.DB, tokenGenerator TokenGenerator, emailSender EmailSender, clientBaseURL, appName string) *Service {
+// Emails are queued in the outbox and sent from emailFrom by its worker;
+// mailer wakes that worker.
+func NewService(repo *Repository, db *sql.DB, tokenGenerator TokenGenerator, emailFrom string, mailer Notifier, clientBaseURL, appName string) *Service {
 	return &Service{
 		repo:           repo,
 		db:             db,
 		tokenGenerator: tokenGenerator,
-		emailSender:    emailSender,
+		emailFrom:      emailFrom,
+		mailer:         mailer,
 		clientBaseURL:  clientBaseURL,
 		appName:        appName,
 	}
@@ -242,21 +250,16 @@ func (s *Service) ForgotPassword(ctx context.Context, payload ForgotPasswordRequ
 	}
 
 	hashedToken := hasher.HashToken(token)
-	expiresAt := now.Add(5 * time.Minute)
+	expiresAt := now.Add(passwordResetTTL)
 
 	url := s.clientBaseURL + "/password/reset/" + token
-
-	if err := s.repo.RecordPasswordResetAttempt(ctx, hashedToken, user.ID, expiresAt); err != nil {
-		log.Printf("Failed to record password reset attempt: %v", err)
-		return err
-	}
 
 	resetEmailData := ResetEmailData{
 		AppName:       s.appName,
 		ResetURL:      url,
 		Email:         email,
-		Year:          time.Now().Year(),
-		ExpiryMinutes: expiresAt.Minute(),
+		Year:          now.Year(),
+		ExpiryMinutes: int(passwordResetTTL.Minutes()),
 		Name:          user.FirstName,
 	}
 
@@ -272,34 +275,42 @@ func (s *Service) ForgotPassword(ctx context.Context, payload ForgotPasswordRequ
 		return err
 	}
 
-	htmlBody := buf.String()
-
-	outgoingEmailPID := uuid.NewString()
-	subject := "Password Reset"
-
-	emailPayload := domain.Email{
-		Sender:        "aadebajo@mode3.tech",
-		SenderName:    "Mekoko",
-		Recipient:     email,
-		RecipientName: user.FirstName,
-		Subject:       "Password Reset",
-		HtmlContent:   htmlBody,
-	}
-
-	if _, err = s.repo.CreateOutgoingEmail(ctx, outgoingEmailPID, subject, "Brevo", user.ID, emailPayload); err != nil {
-		log.Printf("Failed to create outgoing email: %v", err)
-		return err
-	}
-
-	id, err := s.emailSender.SendEmail(ctx, &emailPayload)
+	// The attempt and its email are saved together. The outbox worker sends
+	// the email, retrying failures, and gives up once the link has expired.
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		log.Printf("Failed to send email: %v", err)
+		return err
+	}
+	defer tx.Rollback()
+
+	if err := s.repo.WithTx(tx).RecordPasswordResetAttempt(ctx, hashedToken, user.ID, expiresAt); err != nil {
+		log.Printf("Failed to record password reset attempt: %v", err)
 		return err
 	}
 
-	if err := s.repo.UpdateOutgoingEmailOnResult(ctx, "successful", "", id, user.ID); err != nil {
-		log.Printf("Failed to update outgoing email on result: %v", err)
+	if err := outbox.Enqueue(ctx, tx, outbox.Message{
+		UserID:    user.ID,
+		Kind:      "password_reset",
+		DedupeKey: "password_reset:" + hashedToken,
+		SendBy:    &expiresAt,
+		Email: domain.Email{
+			Sender:        s.emailFrom,
+			SenderName:    s.appName,
+			Recipient:     email,
+			RecipientName: user.FirstName,
+			Subject:       "Reset your password",
+			HtmlContent:   buf.String(),
+		},
+	}); err != nil {
+		log.Printf("Failed to queue password reset email: %v", err)
 		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.mailer != nil {
+		s.mailer.Wake()
 	}
 
 	return nil
@@ -380,12 +391,26 @@ func (s *Service) RefreshAccessToken(ctx context.Context, refreshToken string) (
 		return nil, appErr.ErrInvalidSession
 	}
 
-	row, err := s.repo.FindRefreshTokenHash(ctx, hashedRefreshToken)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return nil, err
+	}
+
+	defer tx.Rollback()
+
+	txRepo := s.repo.WithTx(tx)
+
+	// Revoke the old token first, atomically: if the same refresh token is
+	// sent twice at once, only one request gets a new session.
+	row, err := txRepo.ConsumeRefreshToken(ctx, hashedRefreshToken)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("failed to consume refresh token: %v", err)
+		}
 		return nil, appErr.ErrInvalidSession
 	}
 
-	user, err := s.repo.FindUserByID(ctx, row.UserID)
+	user, err := txRepo.FindUserByID(ctx, row.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -406,19 +431,6 @@ func (s *Service) RefreshAccessToken(ctx context.Context, refreshToken string) (
 		return nil, appErr.ErrRefreshingAccessToken
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	defer tx.Rollback()
-
-	txRepo := s.repo.WithTx(tx)
-
-	if err := txRepo.RevokeCurrentSession(ctx, row.SID); err != nil {
-		return nil, err
-	}
-
 	if err := txRepo.StoreRefreshToken(ctx, user.ID, sid, newHashedRefreshedToken, jti, user.Role, expiresAt); err != nil {
 		return nil, err
 	}
@@ -437,6 +449,5 @@ func (s *Service) RefreshAccessToken(ctx context.Context, refreshToken string) (
 }
 
 func (s *Service) Logout(ctx context.Context, sid string) error {
-	log.Printf("sid: %s", sid)
 	return s.repo.RevokeCurrentSession(ctx, sid)
 }

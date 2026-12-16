@@ -1,0 +1,80 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Subject}}</title>
+</head>
+<body style="margin:0;padding:0;background:#f6f4f1;font-family:Helvetica,Arial,sans-serif;color:#2b2b2b;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f4f1;padding:32px 16px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:8px;">
+<tr><td style="padding:32px 32px 8px;font-size:20px;font-weight:bold;">{{.AppName}}</td></tr>
+<tr><td style="padding:8px 32px 24px;font-size:15px;line-height:1.6;">
+<p style="margin:0 0 16px;">Hi {{if .FirstName}}{{.FirstName}}{{else}}there{{end}},</p>
+{{template "body" .}}
+<p style="margin:24px 0 0;font-size:13px;color:#6b6b6b;">Order reference: {{.OrderID}}</p>
+</td></tr>
+<tr><td style="padding:16px 32px 32px;font-size:12px;color:#8a8a8a;border-top:1px solid #eee;">
+Questions? Just reply to this email.<br>&copy; {{.Year}} {{.AppName}}
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>{{end}}
+
+{{define "order_summary"}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;font-size:14px;border-collapse:collapse;">
+{{range .Items}}<tr>
+<td style="padding:8px 0;border-bottom:1px solid #eee;">{{.Name}} &times; {{.Quantity}}</td>
+<td align="right" style="padding:8px 0;border-bottom:1px solid #eee;white-space:nowrap;">{{.Total}}</td>
+</tr>{{end}}
+<tr><td style="padding:8px 0 2px;color:#6b6b6b;">Subtotal</td><td align="right" style="padding:8px 0 2px;color:#6b6b6b;">{{.Subtotal}}</td></tr>
+<tr><td style="padding:2px 0;color:#6b6b6b;">Delivery</td><td align="right" style="padding:2px 0;color:#6b6b6b;">{{.DeliveryFee}}</td></tr>
+{{if .Discount}}<tr><td style="padding:2px 0;color:#6b6b6b;">Discount</td><td align="right" style="padding:2px 0;color:#6b6b6b;">-{{.Discount}}</td></tr>{{end}}
+<tr><td style="padding:8px 0;font-weight:bold;">Total paid</td><td align="right" style="padding:8px 0;font-weight:bold;">{{.Total}}</td></tr>
+</table>
+{{end}}
+
+{{define "delivery_address"}}
+<p style="margin:0 0 16px;font-size:14px;"><strong>Delivering to</strong><br>
+{{.Address.Name}}<br>
+{{range .Address.Lines}}{{.}}<br>{{end}}
+{{.Address.Country}}{{if .Address.Phone}}<br>{{.Address.Phone}}{{end}}</p>
+{{end}}
+
+{{define "order_confirmed_body"}}
+<p style="margin:0 0 16px;">Thanks for your order! We've received your payment for order <strong>{{.ShortOrderID}}</strong> and started getting it ready.</p>
+{{template "order_summary" .}}
+{{template "delivery_address" .}}
+<p style="margin:0 0 16px;">We'll email you again when it's on its way.</p>
+{{end}}
+
+{{define "order_shipped_body"}}
+<p style="margin:0 0 16px;">Good news: your order <strong>{{.ShortOrderID}}</strong> is on its way.</p>
+{{template "delivery_address" .}}
+<p style="margin:0 0 16px;">Please keep your phone close so the rider can reach you.</p>
+{{end}}
+
+{{define "order_delivered_body"}}
+<p style="margin:0 0 16px;">Your order <strong>{{.ShortOrderID}}</strong> has been delivered. We hope you love it!</p>
+<p style="margin:0 0 16px;">If anything isn't right, just reply to this email and we'll sort it out.</p>
+{{end}}
+
+{{define "order_cancelled_body"}}
+<p style="margin:0 0 16px;">We're sorry, but we've had to cancel your order <strong>{{.ShortOrderID}}</strong>.</p>
+{{if .Reason}}<p style="margin:0 0 16px;">Reason: {{.Reason}}</p>{{end}}
+{{if .Amount}}<p style="margin:0 0 16px;">We've started a full refund of <strong>{{.Amount}}</strong> to the card or account you paid with. Banks usually take 5 to 10 working days to show it; we'll email you again once it has been processed.</p>
+{{else}}<p style="margin:0 0 16px;">You weren't charged for this order.</p>{{end}}
+{{end}}
+
+{{define "payment_refunded_body"}}
+<p style="margin:0 0 16px;">We received a payment of <strong>{{.Amount}}</strong> for order <strong>{{.ShortOrderID}}</strong>, but couldn't use it: the order had already been paid for, was cancelled, or the items sold out before the payment came through.</p>
+<p style="margin:0 0 16px;">We've started a full refund of <strong>{{.Amount}}</strong> to the card or account you paid with. Banks usually take 5 to 10 working days to show it; we'll email you again once it has been processed.</p>
+{{end}}
+
+{{define "refund_processed_body"}}
+<p style="margin:0 0 16px;">Your refund of <strong>{{.Amount}}</strong> for order <strong>{{.ShortOrderID}}</strong> has been processed.</p>
+<p style="margin:0 0 16px;">Depending on your bank, it can take a few more working days to appear on your statement.</p>
+{{end}}

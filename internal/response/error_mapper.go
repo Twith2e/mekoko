@@ -274,12 +274,99 @@ func MapError(err error) ErrorMapping {
 			},
 		}
 
+	case appErr.ErrOrderExpired:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error: APIError{
+				Code:    "ORDER_EXPIRED",
+				Message: appErr.ErrOrderExpired.Error(),
+			},
+		}
+
+	case appErr.ErrPaymentInProgress:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error: APIError{
+				Code:    "PAYMENT_IN_PROGRESS",
+				Message: appErr.ErrPaymentInProgress.Error(),
+			},
+		}
+
+	case appErr.ErrProductNotFound:
+		return ErrorMapping{
+			Status: http.StatusNotFound,
+			Error:  APIError{Code: "PRODUCT_NOT_FOUND", Message: appErr.ErrProductNotFound.Error()},
+		}
+
+	case appErr.ErrVariantNotFound:
+		return ErrorMapping{
+			Status: http.StatusNotFound,
+			Error:  APIError{Code: "VARIANT_NOT_FOUND", Message: appErr.ErrVariantNotFound.Error()},
+		}
+
+	case appErr.ErrVariantExists:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error:  APIError{Code: "VARIANT_EXISTS", Message: appErr.ErrVariantExists.Error()},
+		}
+
+	case appErr.ErrItemUnavailable:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error:  APIError{Code: "ITEM_UNAVAILABLE", Message: appErr.ErrItemUnavailable.Error()},
+		}
+
+	case appErr.ErrStockWouldGoNegative:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error:  APIError{Code: "STOCK_WOULD_GO_NEGATIVE", Message: appErr.ErrStockWouldGoNegative.Error()},
+		}
+
+	case appErr.ErrOrderNotPaid:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error:  APIError{Code: "ORDER_NOT_PAID", Message: appErr.ErrOrderNotPaid.Error()},
+		}
+
+	case appErr.ErrInvalidStatusTransition:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error:  APIError{Code: "INVALID_STATUS_TRANSITION", Message: appErr.ErrInvalidStatusTransition.Error()},
+		}
+
+	case appErr.ErrOrderAlreadyCancelled:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error:  APIError{Code: "ORDER_ALREADY_CANCELLED", Message: appErr.ErrOrderAlreadyCancelled.Error()},
+		}
+
+	case appErr.ErrOrderAlreadyShipped:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error:  APIError{Code: "ORDER_ALREADY_SHIPPED", Message: appErr.ErrOrderAlreadyShipped.Error()},
+		}
+
+	case appErr.ErrRefundNotFound:
+		return ErrorMapping{
+			Status: http.StatusNotFound,
+			Error:  APIError{Code: "REFUND_NOT_FOUND", Message: appErr.ErrRefundNotFound.Error()},
+		}
+
+	case appErr.ErrRefundNotRetryable:
+		return ErrorMapping{
+			Status: http.StatusConflict,
+			Error:  APIError{Code: "REFUND_NOT_RETRYABLE", Message: appErr.ErrRefundNotRetryable.Error()},
+		}
+
 	default:
+		// Paystack's own status and body are logged where the call fails,
+		// but never sent to the client: a Paystack 401 (bad secret key)
+		// would otherwise look like the user's session had expired.
 		var paystackError *appErr.PaystackError
 		if errors.As(err, &paystackError) {
 			return ErrorMapping{
-				Status: paystackError.Status,
-				Error:  APIError{Code: "PAYSTACK_ERROR", Message: paystackError.Message},
+				Status: http.StatusBadGateway,
+				Error:  APIError{Code: "PAYMENT_PROVIDER_ERROR", Message: "The payment provider could not process this request, please try again"},
 			}
 		}
 		return ErrorMapping{

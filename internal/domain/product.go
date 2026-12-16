@@ -10,6 +10,7 @@ type Product struct {
 	Description        string
 	BasePrice          int64
 	Slug               string
+	IsActive           bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	Variants           []ProductVariant

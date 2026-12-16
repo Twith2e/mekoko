@@ -20,7 +20,7 @@ func (h *Handler) HandlePaystackEvent(c *gin.Context) {
 	rawData, err := c.GetRawData()
 	if err != nil {
 		mapped := response.MapError(appErr.ErrInvalidRequestBody)
-		log.Printf("error: %v, rawData: %s", err, rawData)
+		log.Printf("webhook: invalid body (%d bytes): %v", len(rawData), err)
 		c.AbortWithStatusJSON(mapped.Status, response.APIResponse[any]{
 			Status: "error",
 			Error:  &mapped.Error,
@@ -42,7 +42,7 @@ func (h *Handler) HandlePaystackEvent(c *gin.Context) {
 	var envelope PaystackEnvelope
 	if err := json.Unmarshal(rawData, &envelope); err != nil {
 		mapped := response.MapError(appErr.ErrInvalidRequestBody)
-		log.Printf("error: %v, rawData: %s", err, rawData)
+		log.Printf("webhook: invalid body (%d bytes): %v", len(rawData), err)
 		c.AbortWithStatusJSON(mapped.Status, response.APIResponse[any]{
 			Status: "error",
 			Error:  &mapped.Error,
@@ -57,7 +57,7 @@ func (h *Handler) HandlePaystackEvent(c *gin.Context) {
 		var transactionEvent PaystackTransactionEvent
 		if err := json.Unmarshal(rawData, &transactionEvent); err != nil {
 			mapped := response.MapError(appErr.ErrInvalidRequestBody)
-			log.Printf("paystack-event: %v, rawData: %s", err, rawData)
+			log.Printf("webhook: invalid charge.success body (%d bytes): %v", len(rawData), err)
 			c.AbortWithStatusJSON(mapped.Status, response.APIResponse[any]{
 				Status: "error",
 				Error:  &mapped.Error,
@@ -68,6 +68,17 @@ func (h *Handler) HandlePaystackEvent(c *gin.Context) {
 		if _, err := h.service.VerifyAndFinalizeTransaction(ctx, transactionEvent.Data.Reference); err != nil {
 			log.Printf("failed to finalize transaction: %v, reference=%s", err, transactionEvent.Data.Reference)
 		}
+
+	case "refund.pending", "refund.processing", "refund.processed", "refund.failed", "refund.needs-attention":
+		// Only the transaction reference is read from the payload; the
+		// refund's status is fetched from Paystack. If the reference is
+		// missing, the refund job picks the change up instead.
+		var refundEvent PaystackRefundEvent
+		if err := json.Unmarshal(rawData, &refundEvent); err != nil || refundEvent.Data.TransactionReference == "" {
+			log.Printf("webhook: %s without a transaction reference (%d bytes)", envelope.Event, len(rawData))
+			break
+		}
+		h.service.HandleRefundEvent(ctx, refundEvent.Data.TransactionReference)
 
 		// Unhandled event types fall through and still get a 200 below —
 		// Paystack retries (and can eventually flag the URL unhealthy) on

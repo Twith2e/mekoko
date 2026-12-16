@@ -197,6 +197,25 @@ func (r *Repository) FindRefreshTokenHash(ctx context.Context, tokenHash string)
 	return &refreshToken, nil
 }
 
+// ConsumeRefreshToken revokes a live refresh token and returns its owner, in
+// one statement. Two concurrent refreshes with the same token cannot both
+// succeed: the second matches no row and gets sql.ErrNoRows.
+func (r *Repository) ConsumeRefreshToken(ctx context.Context, tokenHash string) (*domain.RefreshToken, error) {
+	query := `
+		UPDATE refresh_tokens
+		SET revoked_at = NOW()
+		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()
+		RETURNING user_id, sid
+	`
+
+	var refreshToken domain.RefreshToken
+	if err := r.db.QueryRowContext(ctx, query, tokenHash).Scan(&refreshToken.UserID, &refreshToken.SID); err != nil {
+		return nil, err
+	}
+
+	return &refreshToken, nil
+}
+
 func (r *Repository) RevokeCurrentSession(ctx context.Context, sid string) error {
 	query := `
 		UPDATE refresh_tokens
@@ -267,49 +286,6 @@ func (r *Repository) GetPasswordResetAttemptCount(ctx context.Context, userID in
 	}
 
 	return attemptCount, nil
-}
-
-func (r *Repository) CreateOutgoingEmail(ctx context.Context, PublicID, subject, provider string, recipient int64, emailStruct domain.Email) (int64, error) {
-	query := `
-		INSERT INTO outgoing_emails (public_id, subject, provider, recipient, email_struct, status)
-		VALUES ($1, $2, $3, $4, $5, 'pending')
-		RETURNING id
-	`
-
-	var outgoingEmailID int64
-
-	err := r.db.QueryRowContext(ctx, query, PublicID, subject, provider, recipient, emailStruct).Scan(&outgoingEmailID)
-
-	if err != nil {
-		return 0, err
-	}
-	return outgoingEmailID, nil
-}
-
-func (r *Repository) UpdateOutgoingEmailOnResult(ctx context.Context, result, reasonForFailure, messageID string, ID int64) error {
-	var query string
-	if result == "failed" {
-		query = `
-			UPDATE outgoing_emails
-			SET status = $1, reason_for_failure = $2, updated_at = NOW()
-			WHERE id = $3
-		`
-
-		_, err := r.db.ExecContext(ctx, query, "failed", reasonForFailure, ID)
-
-		return err
-
-	} else {
-		query = `
-			UPDATE outgoing_emails
-			SET status = $1, message_id = $2, delivered_at = NOW(), updated_at = NOW()
-			WHERE id = $3
-		`
-
-		_, err := r.db.ExecContext(ctx, query, "successful", messageID, ID)
-
-		return err
-	}
 }
 
 func (r *Repository) FetchPendingOutgoingEmails(ctx context.Context) ([]domain.OutgoingEmail, error) {
