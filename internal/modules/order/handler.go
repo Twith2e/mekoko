@@ -18,6 +18,23 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
+// CreateOrder handles POST /order/create.
+//
+//	@Summary		Create an order
+//	@Description	Reserves stock for the items. Pay for it with /payment/initialize.
+//	@Tags			Orders
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		CreateOrderRequest	true	"Items and delivery address"
+//	@Success		200		{object}	response.SuccessResponse{data=order.CreateOrderResponse}
+//	@Failure		400		{object}	response.ErrorResponse	"Invalid body or insufficient stock"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		404	{object}	response.ErrorResponse	"Variant not found"
+//	@Failure		409	{object}	response.ErrorResponse	"Item unavailable"
+//	@Failure		429	{object}	response.ErrorResponse	"Rate limit exceeded"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/order/create [post]
 func (h *Handler) CreateOrder(c *gin.Context) {
 	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
 	if pid == "" {
@@ -60,6 +77,19 @@ func (h *Handler) CreateOrder(c *gin.Context) {
 	})
 }
 
+// ListOrders handles GET /order.
+//
+//	@Summary		List my orders
+//	@Description	Amounts are in kobo. Defaults: page 1, limit 10.
+//	@Tags			Orders
+//	@Produce		json
+//	@Param			query	query		ListOrdersQuery	false	"Pagination"
+//	@Success		200		{object}	response.SuccessResponse{data=[]order.OrderResponse}
+//	@Failure		400		{object}	response.ErrorResponse	"Invalid query"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/order [get]
 func (h *Handler) ListOrders(c *gin.Context) {
 	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
 	if pid == "" {
@@ -128,6 +158,19 @@ func (h *Handler) ListOrders(c *gin.Context) {
 	})
 }
 
+// GetOrder handles GET /order/{public_id}.
+//
+//	@Summary		Get one of my orders
+//	@Description	Amounts are in kobo.
+//	@Tags			Orders
+//	@Produce		json
+//	@Param			public_id	path		string	true	"Order id"
+//	@Success		200			{object}	response.SuccessResponse{data=order.OrderResponse}
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		404	{object}	response.ErrorResponse	"Order not found"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/order/{public_id} [get]
 func (h *Handler) GetOrder(c *gin.Context) {
 	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
 	if pid == "" {

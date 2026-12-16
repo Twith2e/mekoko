@@ -16,6 +16,18 @@ import (
 // would drain it on the first call, leaving nothing for a second). Signature
 // validation is inline rather than middleware — see project notes — so both
 // concerns live in this one function using the same byte slice.
+//
+//	@Summary		Paystack webhook
+//	@Description	Called by Paystack, not by clients. Authenticated by the x-paystack-signature header. Handles charge.success and refund.* events; other events get 200 and are ignored.
+//	@Tags			Payments
+//	@Accept			json
+//	@Produce		json
+//	@Param			x-paystack-signature	header		string				true	"HMAC-SHA512 of the body with the Paystack secret key"
+//	@Param			body					body		PaystackEnvelope	true	"Paystack event"
+//	@Success		200						{object}	response.MessageResponse
+//	@Failure		400						{object}	response.ErrorResponse	"Invalid body"
+//	@Failure		401						{object}	response.ErrorResponse	"Invalid signature"
+//	@Router			/payment/webhook [post]
 func (h *Handler) HandlePaystackEvent(c *gin.Context) {
 	rawData, err := c.GetRawData()
 	if err != nil {

@@ -35,6 +35,23 @@ func respondError(c *gin.Context, err error) {
 // AddProducts takes a multipart form: "data" holds the AddProductsRequest
 // JSON, and "images" holds one image per variant, in the same order as
 // data.variants. A variant with no matching image must give image_url.
+//
+//	@Summary		Add a product
+//	@Description	Multipart form. "data" holds the AddProductsRequest as JSON. "images" holds one image per variant, in the same order as data.variants (send the field once per file); a variant with no matching image must give image_url. Body limit 20 MiB. Prices are in naira.
+//	@Tags			Admin Products
+//	@Accept			mpfd
+//	@Produce		json
+//	@Param			data	formData	string	true	"AddProductsRequest as JSON"
+//	@Param			images	formData	file	false	"Variant images, in variant order"
+//	@Success		200		{object}	response.MessageResponse
+//	@Failure		400		{object}	response.ErrorResponse	"Invalid body"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		409	{object}	response.ErrorResponse	"Variant already exists"
+//	@Failure		502	{object}	response.ErrorResponse	"Image upload failed"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/products/add [post]
 func (a *AdminHandler) AddProducts(c *gin.Context) {
 	var payload AddProductsRequest
 	if err := json.Unmarshal([]byte(c.PostForm("data")), &payload); err != nil {
@@ -135,6 +152,19 @@ func (a *AdminHandler) bindJSONOrForm(c *gin.Context, dst any, setImage func(url
 }
 
 // FetchAllProducts lists every product, archived ones included.
+//
+//	@Summary		List all products
+//	@Description	Includes archived products and variants. Defaults: page 1, limit 20.
+//	@Tags			Admin Products
+//	@Produce		json
+//	@Param			query	query		GetProducts	false	"Pagination"
+//	@Success		200		{object}	response.SuccessResponse{data=[]product.AdminProductResponse}
+//	@Failure		400		{object}	response.ErrorResponse	"Invalid query"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/products [get]
 func (a *AdminHandler) FetchAllProducts(c *gin.Context) {
 	var query GetProducts
 	if err := c.ShouldBindQuery(&query); err != nil {
@@ -168,6 +198,19 @@ func (a *AdminHandler) FetchAllProducts(c *gin.Context) {
 	})
 }
 
+// GetProduct handles GET /admin/products/{public_id}.
+//
+//	@Summary	Get a product
+//	@Tags		Admin Products
+//	@Produce	json
+//	@Param		public_id	path		string	true	"Product id"
+//	@Success	200			{object}	response.SuccessResponse{data=product.AdminProductResponse}
+//	@Security	BearerAuth
+//	@Failure	401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure	403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure	404	{object}	response.ErrorResponse	"Product not found"
+//	@Failure	500	{object}	response.ErrorResponse
+//	@Router		/admin/products/{public_id} [get]
 func (a *AdminHandler) GetProduct(c *gin.Context) {
 	product, err := a.Service.GetProductForAdmin(c.Request.Context(), c.Param("public_id"))
 	if err != nil {
@@ -178,6 +221,22 @@ func (a *AdminHandler) GetProduct(c *gin.Context) {
 }
 
 // UpdateProduct changes name, description, price, discount or is_active.
+//
+//	@Summary		Update a product
+//	@Description	Changes only the fields sent. Send discount_percentage 0 to remove a discount, is_active true to restore an archived product. The slug does not change.
+//	@Tags			Admin Products
+//	@Accept			json
+//	@Produce		json
+//	@Param			public_id	path		string					true	"Product id"
+//	@Param			body		body		UpdateProductRequest	true	"Fields to change"
+//	@Success		200			{object}	response.SuccessResponse{data=product.AdminProductResponse}
+//	@Failure		400			{object}	response.ErrorResponse	"Invalid body"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		404	{object}	response.ErrorResponse	"Product not found"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/products/{public_id} [patch]
 func (a *AdminHandler) UpdateProduct(c *gin.Context) {
 	var payload UpdateProductRequest
 	if err := c.ShouldBindJSON(&payload); err != nil {
@@ -195,6 +254,19 @@ func (a *AdminHandler) UpdateProduct(c *gin.Context) {
 
 // DeleteProduct archives the product: it disappears from the shop but stays
 // in past orders. PATCH it with "is_active": true to bring it back.
+//
+//	@Summary		Archive a product
+//	@Description	Hides the product from the shop; it stays in past orders.
+//	@Tags			Admin Products
+//	@Produce		json
+//	@Param			public_id	path		string	true	"Product id"
+//	@Success		200			{object}	response.MessageResponse
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		404	{object}	response.ErrorResponse	"Product not found"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/products/{public_id} [delete]
 func (a *AdminHandler) DeleteProduct(c *gin.Context) {
 	if err := a.Service.ArchiveProduct(c.Request.Context(), c.Param("public_id")); err != nil {
 		respondError(c, err)
@@ -208,6 +280,24 @@ func (a *AdminHandler) DeleteProduct(c *gin.Context) {
 }
 
 // AddVariant takes JSON, or a multipart form with "data" and an "image".
+//
+//	@Summary		Add a variant
+//	@Description	Takes JSON, or a multipart form whose "data" field holds the same JSON and whose "image" field holds an image that sets image_url.
+//	@Tags			Admin Products
+//	@Accept			json,mpfd
+//	@Produce		json
+//	@Param			public_id	path		string	true	"Product id"
+//	@Param			body		body		Variant	true	"New variant"
+//	@Success		200			{object}	response.SuccessResponse{data=product.AdminProductResponse}
+//	@Failure		400			{object}	response.ErrorResponse	"Invalid body"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		404	{object}	response.ErrorResponse	"Product not found"
+//	@Failure		409	{object}	response.ErrorResponse	"Variant already exists"
+//	@Failure		502	{object}	response.ErrorResponse	"Image upload failed"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/products/{public_id}/variants [post]
 func (a *AdminHandler) AddVariant(c *gin.Context) {
 	var payload Variant
 	if !a.bindJSONOrForm(c, &payload, func(url string) { payload.ImageURL = url }) {
@@ -224,6 +314,25 @@ func (a *AdminHandler) AddVariant(c *gin.Context) {
 
 // UpdateVariant takes JSON, or a multipart form with "data" and an optional
 // "image" that replaces the variant's image.
+//
+//	@Summary		Update a variant
+//	@Description	Changes only the fields sent. stock_delta is added to the current stock (negative to write off). Takes JSON, or a multipart form whose "data" field holds the same JSON and whose optional "image" field replaces the image.
+//	@Tags			Admin Products
+//	@Accept			json,mpfd
+//	@Produce		json
+//	@Param			public_id	path		string					true	"Product id"
+//	@Param			variant_id	path		string					true	"Variant id"
+//	@Param			body		body		UpdateVariantRequest	true	"Fields to change"
+//	@Success		200			{object}	response.SuccessResponse{data=product.AdminProductResponse}
+//	@Failure		400			{object}	response.ErrorResponse	"Invalid body"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		404	{object}	response.ErrorResponse	"Product or variant not found"
+//	@Failure		409	{object}	response.ErrorResponse	"Variant already exists or stock would go negative"
+//	@Failure		502	{object}	response.ErrorResponse	"Image upload failed"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/products/{public_id}/variants/{variant_id} [patch]
 func (a *AdminHandler) UpdateVariant(c *gin.Context) {
 	var payload UpdateVariantRequest
 	if !a.bindJSONOrForm(c, &payload, func(url string) { payload.ImageURL = &url }) {
