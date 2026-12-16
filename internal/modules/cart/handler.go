@@ -18,6 +18,22 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
+// AddToCart handles POST /cart/add.
+//
+//	@Summary		Add to cart
+//	@Description	The price is looked up on the server.
+//	@Tags			Cart
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		AddToCartRequest	true	"Variant and quantity"
+//	@Success		200		{object}	response.MessageResponse
+//	@Failure		400		{object}	response.ErrorResponse	"Invalid body"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		404	{object}	response.ErrorResponse	"Variant not found"
+//	@Failure		409	{object}	response.ErrorResponse	"Item unavailable"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/cart/add [post]
 func (h *Handler) AddToCart(c *gin.Context) {
 	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
 	if pid == "" {
@@ -54,6 +70,16 @@ func (h *Handler) AddToCart(c *gin.Context) {
 	})
 }
 
+// FetchAllCartItems handles GET /cart.
+//
+//	@Summary	List cart items
+//	@Tags		Cart
+//	@Produce	json
+//	@Success	200	{object}	response.SuccessResponse{data=[]cart.CartForUI}
+//	@Security	BearerAuth
+//	@Failure	401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure	500	{object}	response.ErrorResponse
+//	@Router		/cart [get]
 func (h *Handler) FetchAllCartItems(c *gin.Context) {
 	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
 	if pid == "" {
@@ -82,6 +108,18 @@ func (h *Handler) FetchAllCartItems(c *gin.Context) {
 	})
 }
 
+// RemoveFromCart handles DELETE /cart/{id}.
+//
+//	@Summary	Remove a cart item
+//	@Tags		Cart
+//	@Produce	json
+//	@Param		id	path		string	true	"Cart item id"
+//	@Success	200	{object}	response.MessageResponse
+//	@Failure	400	{object}	response.ErrorResponse	"Missing id"
+//	@Security	BearerAuth
+//	@Failure	401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure	500	{object}	response.ErrorResponse
+//	@Router		/cart/{id} [delete]
 func (h *Handler) RemoveFromCart(c *gin.Context) {
 	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
 	if pid == "" {

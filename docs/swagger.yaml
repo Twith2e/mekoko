@@ -1,0 +1,2363 @@
+basePath: /api/v1
+definitions:
+  auth.ForgotPasswordRequest:
+    properties:
+      email:
+        type: string
+    required:
+    - email
+    type: object
+  auth.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  auth.LoginResponse:
+    properties:
+      access_token:
+        type: string
+    type: object
+  auth.PasswordChangeRequest:
+    properties:
+      confirm_new_password:
+        type: string
+      current_password:
+        type: string
+      new_password:
+        type: string
+    required:
+    - confirm_new_password
+    - current_password
+    - new_password
+    type: object
+  auth.RegistrationRequest:
+    properties:
+      confirm_password:
+        type: string
+      email:
+        type: string
+      first_name:
+        type: string
+      last_name:
+        type: string
+      password:
+        type: string
+    required:
+    - confirm_password
+    - email
+    - first_name
+    - last_name
+    - password
+    type: object
+  auth.RegistrationResponse:
+    properties:
+      access_token:
+        type: string
+      email:
+        type: string
+      first_name:
+        type: string
+      id:
+        type: string
+    type: object
+  auth.ResetPasswordRequest:
+    properties:
+      confirm_new_password:
+        type: string
+      new_password:
+        type: string
+      token:
+        type: string
+    required:
+    - confirm_new_password
+    - new_password
+    - token
+    type: object
+  cart.AddToCartRequest:
+    properties:
+      quantity:
+        maximum: 20
+        type: integer
+      variant_id:
+        description: |-
+          The price is looked up server-side; a client-supplied price is never
+          trusted. Any unit_price_at_selection the client still sends is ignored.
+        type: string
+    required:
+    - quantity
+    - variant_id
+    type: object
+  cart.CartForUI:
+    properties:
+      color:
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      name:
+        type: string
+      quantity:
+        type: integer
+      unit_price_at_selection:
+        type: integer
+      variant_id:
+        type: string
+    type: object
+  order.AdminOrderDetailResponse:
+    properties:
+      cancel_reason:
+        type: string
+      cancelled_at:
+        type: string
+      city:
+        type: string
+      country:
+        type: string
+      currency:
+        type: string
+      customer_email:
+        type: string
+      customer_name:
+        type: string
+      delivered_at:
+        type: string
+      delivery_fee:
+        type: integer
+      delivery_status:
+        type: string
+      discount_amount:
+        type: integer
+      first_address:
+        type: string
+      item_count:
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/order.AdminOrderItemResponse'
+        type: array
+      order_id:
+        type: string
+      ordered_at:
+        type: string
+      payment_status:
+        type: string
+      payments:
+        items:
+          $ref: '#/definitions/order.AdminOrderPaymentResponse'
+        type: array
+      phone:
+        type: string
+      postal_code:
+        type: string
+      recipient_name:
+        type: string
+      refunds:
+        items:
+          $ref: '#/definitions/order.AdminOrderRefundResponse'
+        type: array
+      second_address:
+        type: string
+      state:
+        type: string
+      subtotal:
+        type: integer
+      total_amount:
+        type: integer
+    type: object
+  order.AdminOrderItemResponse:
+    properties:
+      color:
+        type: string
+      image_url:
+        type: string
+      item_id:
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      quantity:
+        type: integer
+      size:
+        type: string
+      total_price:
+        type: integer
+      unit_price:
+        type: integer
+      variant_id:
+        type: string
+    type: object
+  order.AdminOrderPaymentResponse:
+    properties:
+      amount:
+        type: integer
+      created_at:
+        type: string
+      currency:
+        type: string
+      paid_at:
+        type: string
+      reference:
+        type: string
+      status:
+        type: string
+    type: object
+  order.AdminOrderRefundResponse:
+    properties:
+      amount:
+        type: integer
+      created_at:
+        type: string
+      currency:
+        type: string
+      last_error:
+        type: string
+      payment_reference:
+        type: string
+      processed_at:
+        type: string
+      reason:
+        type: string
+      refund_id:
+        type: string
+      status:
+        type: string
+    type: object
+  order.AdminOrderSummaryResponse:
+    properties:
+      city:
+        type: string
+      currency:
+        type: string
+      customer_email:
+        type: string
+      customer_name:
+        type: string
+      delivery_status:
+        type: string
+      item_count:
+        type: integer
+      order_id:
+        type: string
+      ordered_at:
+        type: string
+      payment_status:
+        type: string
+      phone:
+        type: string
+      recipient_name:
+        type: string
+      state:
+        type: string
+      total_amount:
+        type: integer
+    type: object
+  order.CreateOrderRequest:
+    properties:
+      city:
+        type: string
+      country:
+        type: string
+      first_address:
+        type: string
+      order:
+        description: |-
+          dive is what makes the validator check each item's quantity; without
+          it the tags on Order are ignored and negative quantities get through.
+        items:
+          $ref: '#/definitions/order.Order'
+        maxItems: 50
+        minItems: 1
+        type: array
+      phone:
+        type: string
+      postal_code:
+        type: string
+      recipient_name:
+        type: string
+      second_address:
+        type: string
+      state:
+        type: string
+    required:
+    - city
+    - country
+    - first_address
+    - order
+    - phone
+    - postal_code
+    - recipient_name
+    - state
+    type: object
+  order.CreateOrderResponse:
+    properties:
+      order_id:
+        type: string
+    type: object
+  order.Order:
+    properties:
+      quantity:
+        maximum: 20
+        type: integer
+      variant_id:
+        type: string
+    required:
+    - quantity
+    - variant_id
+    type: object
+  order.OrderResponse:
+    properties:
+      city:
+        type: string
+      country:
+        type: string
+      currency:
+        type: string
+      delivery_fee:
+        type: integer
+      delivery_status:
+        type: string
+      first_address:
+        type: string
+      order_id:
+        type: string
+      payment_status:
+        type: string
+      phone:
+        type: string
+      postal_code:
+        type: string
+      recipient_name:
+        type: string
+      second_address:
+        type: string
+      state:
+        type: string
+      subtotal:
+        type: integer
+      total_amount:
+        type: integer
+    type: object
+  order.UpdateDeliveryStatusRequest:
+    properties:
+      delivery_status:
+        enum:
+        - stitching
+        - yarn_ready
+        - in_transit
+        - delivered
+        - tangled
+        type: string
+    required:
+    - delivery_status
+    type: object
+  payment.CancelOrderRequest:
+    properties:
+      reason:
+        maxLength: 500
+        minLength: 3
+        type: string
+    required:
+    - reason
+    type: object
+  payment.CancelOrderResponse:
+    properties:
+      order_id:
+        type: string
+      refunds:
+        items:
+          $ref: '#/definitions/payment.RefundResponse'
+        type: array
+    type: object
+  payment.InitializeTransactionRequest:
+    properties:
+      email:
+        type: string
+      idempotency_key:
+        type: string
+      order_public_id:
+        type: string
+    required:
+    - email
+    - idempotency_key
+    - order_public_id
+    type: object
+  payment.InitializeTransactionResponse:
+    properties:
+      access_code:
+        type: string
+      authorization_url:
+        type: string
+      reference:
+        type: string
+    type: object
+  payment.PaystackEnvelope:
+    properties:
+      event:
+        type: string
+    type: object
+  payment.RefundResponse:
+    properties:
+      amount:
+        type: integer
+      currency:
+        type: string
+      last_error:
+        type: string
+      payment_reference:
+        type: string
+      refund_id:
+        type: string
+      status:
+        type: string
+    type: object
+  payment.VerifyTransactionStatusResponse:
+    properties:
+      payment_status:
+        type: string
+    type: object
+  product.AdminProductResponse:
+    properties:
+      base_price:
+        type: integer
+      description:
+        type: string
+      discount_percentage:
+        type: integer
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      slug:
+        type: string
+      variants:
+        items:
+          $ref: '#/definitions/product.AdminVariantResponse'
+        type: array
+    type: object
+  product.AdminVariantResponse:
+    properties:
+      color:
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      is_active:
+        type: boolean
+      size:
+        type: string
+      stock_quantity:
+        type: integer
+    type: object
+  product.GetProductsResponse:
+    properties:
+      base_price:
+        type: integer
+      description:
+        type: string
+      discount_percentage:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      slug:
+        type: string
+      variants:
+        items:
+          $ref: '#/definitions/product.VariantResponse'
+        type: array
+    type: object
+  product.UpdateProductRequest:
+    properties:
+      base_price:
+        type: integer
+      description:
+        maxLength: 5000
+        minLength: 1
+        type: string
+      discount_percentage:
+        maximum: 90
+        minimum: 0
+        type: integer
+      is_active:
+        type: boolean
+      name:
+        maxLength: 200
+        minLength: 1
+        type: string
+    type: object
+  product.UpdateVariantRequest:
+    properties:
+      color:
+        maxLength: 50
+        minLength: 1
+        type: string
+      image_url:
+        type: string
+      is_active:
+        type: boolean
+      size:
+        maxLength: 50
+        type: string
+      stock_delta:
+        maximum: 100000
+        minimum: -100000
+        type: integer
+    type: object
+  product.Variant:
+    properties:
+      color:
+        maxLength: 50
+        type: string
+      image_url:
+        type: string
+      size:
+        maxLength: 50
+        type: string
+      stock_quantity:
+        maximum: 100000
+        minimum: 0
+        type: integer
+    required:
+    - color
+    - image_url
+    type: object
+  product.VariantResponse:
+    properties:
+      color:
+        type: string
+      id:
+        type: string
+      image_url:
+        type: string
+      size:
+        type: string
+      stock_quantity:
+        type: integer
+    type: object
+  report.DayTotal:
+    properties:
+      date:
+        type: string
+      orders:
+        type: integer
+      revenue:
+        type: integer
+    type: object
+  report.LowStockVariant:
+    properties:
+      color:
+        type: string
+      product_id:
+        type: string
+      product_name:
+        type: string
+      size:
+        type: string
+      stock_quantity:
+        type: integer
+      variant_id:
+        type: string
+    type: object
+  report.ProductSales:
+    properties:
+      name:
+        type: string
+      product_id:
+        type: string
+      revenue:
+        type: integer
+      units_sold:
+        type: integer
+    type: object
+  report.SalesReport:
+    properties:
+      daily:
+        items:
+          $ref: '#/definitions/report.DayTotal'
+        type: array
+      from:
+        description: From and To are the dates covered, both inclusive, YYYY-MM-DD.
+        type: string
+      fulfilment:
+        additionalProperties:
+          type: integer
+        description: |-
+          Fulfilment counts paid orders by delivery status across all time,
+          not just this period: it is the current workload.
+        type: object
+      low_stock:
+        items:
+          $ref: '#/definitions/report.LowStockVariant'
+        type: array
+      to:
+        type: string
+      top_products:
+        items:
+          $ref: '#/definitions/report.ProductSales'
+        type: array
+      totals:
+        $ref: '#/definitions/report.Totals'
+    type: object
+  report.Totals:
+    properties:
+      average_order_value:
+        description: |-
+          AverageOrderValue is Revenue / PaidOrders, rounded down; 0 with no
+          orders.
+        type: integer
+      delivery_fees:
+        type: integer
+      discounts:
+        type: integer
+      paid_orders:
+        type: integer
+      product_revenue:
+        type: integer
+      revenue:
+        type: integer
+      units_sold:
+        type: integer
+    type: object
+  response.APIError:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+    type: object
+  response.ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/response.APIError'
+      status:
+        example: error
+        type: string
+    type: object
+  response.MessageResponse:
+    properties:
+      message:
+        type: string
+      status:
+        example: success
+        type: string
+    type: object
+  response.SuccessResponse:
+    properties:
+      data: {}
+      limit:
+        type: integer
+      message:
+        type: string
+      page:
+        type: integer
+      status:
+        example: success
+        type: string
+      total:
+        type: integer
+    type: object
+  user.ProfileResponse:
+    properties:
+      date_joined:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  waitlist.WaitlistEntry:
+    properties:
+      date:
+        type: string
+      email:
+        type: string
+    type: object
+  waitlist.WaitlistRequest:
+    properties:
+      email:
+        type: string
+    required:
+    - email
+    type: object
+info:
+  contact: {}
+  description: |-
+    Backend for the Mekoko shop.
+    Every response is wrapped in an envelope: status is "success" or "error", data holds the payload, and error holds a code and message when the request fails. List endpoints also return page, limit and total.
+    Product prices (base_price) are in naira. Order, payment, refund and report amounts are in kobo.
+  title: Mekoko API
+  version: "1.0"
+paths:
+  /admin/auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Only an existing admin can create another admin account.
+      parameters:
+      - description: New admin account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RegistrationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.RegistrationResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Email already registered
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "422":
+          description: Password too short, too weak or confirmation does not match
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Register an admin
+      tags:
+      - Admin Auth
+  /admin/orders:
+    get:
+      description: 'Amounts are in kobo. from and to are YYYY-MM-DD in Nigerian time
+        (WAT), both inclusive. payment_status: pending, failed, success. delivery_status:
+        stitching, yarn_ready, in_transit, delivered, cancelled, tangled. search matches
+        an exact order id, or part of the customer email, recipient name or phone.
+        Defaults: page 1, limit 20.'
+      parameters:
+      - enum:
+        - stitching
+        - yarn_ready
+        - in_transit
+        - delivered
+        - cancelled
+        - tangled
+        in: query
+        name: delivery_status
+        type: string
+      - in: query
+        name: from
+        type: string
+      - in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - in: query
+        minimum: 1
+        name: page
+        type: integer
+      - enum:
+        - pending
+        - failed
+        - success
+        in: query
+        name: payment_status
+        type: string
+      - description: |-
+          Search matches an exact order id, or part of the customer's email, the
+          recipient's name or the phone number.
+        in: query
+        maxLength: 100
+        name: search
+        type: string
+      - in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/order.AdminOrderSummaryResponse'
+                  type: array
+              type: object
+        "400":
+          description: Invalid query or from after to
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List all orders
+      tags:
+      - Admin Orders
+  /admin/orders/{public_id}:
+    get:
+      description: Full detail with items, payments and refunds. Amounts are in kobo.
+      parameters:
+      - description: Order id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/order.AdminOrderDetailResponse'
+              type: object
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Order not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get an order
+      tags:
+      - Admin Orders
+  /admin/orders/{public_id}/cancel:
+    post:
+      consumes:
+      - application/json
+      description: For orders that have not shipped. Puts the stock back and refunds
+        the payments through Paystack. A refund that could not be sent has status
+        "failed" and a last_error; retry it with the retry endpoint. Amounts are in
+        kobo.
+      parameters:
+      - description: Order id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      - description: Cancellation reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/payment.CancelOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/payment.CancelOrderResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Order not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Order already cancelled or shipped
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Cancel and refund an order
+      tags:
+      - Admin Orders
+  /admin/orders/{public_id}/refund/retry:
+    post:
+      description: Resends the order's failed refunds. Amounts are in kobo.
+      parameters:
+      - description: Order id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/payment.CancelOrderResponse'
+              type: object
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Order or refund not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: No refund can be retried
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Retry failed refunds
+      tags:
+      - Admin Orders
+  /admin/orders/{public_id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: To cancel an order, use the cancel endpoint, which also refunds
+        it.
+      parameters:
+      - description: Order id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      - description: New status
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/order.UpdateDeliveryStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/order.AdminOrderDetailResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Order not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Order not paid, already cancelled, or status change not allowed
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update delivery status
+      tags:
+      - Admin Orders
+  /admin/products:
+    get:
+      description: 'Includes archived products and variants. Defaults: page 1, limit
+        20.'
+      parameters:
+      - in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - in: query
+        minimum: 1
+        name: page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/product.AdminProductResponse'
+                  type: array
+              type: object
+        "400":
+          description: Invalid query
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List all products
+      tags:
+      - Admin Products
+  /admin/products/{public_id}:
+    delete:
+      description: Hides the product from the shop; it stays in past orders.
+      parameters:
+      - description: Product id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Product not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Archive a product
+      tags:
+      - Admin Products
+    get:
+      parameters:
+      - description: Product id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/product.AdminProductResponse'
+              type: object
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Product not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a product
+      tags:
+      - Admin Products
+    patch:
+      consumes:
+      - application/json
+      description: Changes only the fields sent. Send discount_percentage 0 to remove
+        a discount, is_active true to restore an archived product. The slug does not
+        change.
+      parameters:
+      - description: Product id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/product.UpdateProductRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/product.AdminProductResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Product not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a product
+      tags:
+      - Admin Products
+  /admin/products/{public_id}/variants:
+    post:
+      consumes:
+      - application/json
+      - multipart/form-data
+      description: Takes JSON, or a multipart form whose "data" field holds the same
+        JSON and whose "image" field holds an image that sets image_url.
+      parameters:
+      - description: Product id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      - description: New variant
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/product.Variant'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/product.AdminProductResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Product not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Variant already exists
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "502":
+          description: Image upload failed
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a variant
+      tags:
+      - Admin Products
+  /admin/products/{public_id}/variants/{variant_id}:
+    patch:
+      consumes:
+      - application/json
+      - multipart/form-data
+      description: Changes only the fields sent. stock_delta is added to the current
+        stock (negative to write off). Takes JSON, or a multipart form whose "data"
+        field holds the same JSON and whose optional "image" field replaces the image.
+      parameters:
+      - description: Product id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      - description: Variant id
+        in: path
+        name: variant_id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/product.UpdateVariantRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/product.AdminProductResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Product or variant not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Variant already exists or stock would go negative
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "502":
+          description: Image upload failed
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a variant
+      tags:
+      - Admin Products
+  /admin/products/add:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Multipart form. "data" holds the AddProductsRequest as JSON. "images"
+        holds one image per variant, in the same order as data.variants (send the
+        field once per file); a variant with no matching image must give image_url.
+        Body limit 20 MiB. Prices are in naira.
+      parameters:
+      - description: AddProductsRequest as JSON
+        in: formData
+        name: data
+        required: true
+        type: string
+      - description: Variant images, in variant order
+        in: formData
+        name: images
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Variant already exists
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "502":
+          description: Image upload failed
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a product
+      tags:
+      - Admin Products
+  /admin/reports/sales:
+    get:
+      description: 'from and to are YYYY-MM-DD in Nigerian time, both inclusive, at
+        most 366 days apart. Default: the last 30 days. Amounts are in kobo. fulfilment
+        counts paid orders by delivery status across all time.'
+      parameters:
+      - in: query
+        name: from
+        type: string
+      - description: LowStockThreshold lists variants with this many units or fewer.
+        in: query
+        maximum: 1000
+        minimum: 0
+        name: low_stock_threshold
+        type: integer
+      - in: query
+        name: to
+        type: string
+      - in: query
+        maximum: 50
+        minimum: 1
+        name: top_products
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/report.SalesReport'
+              type: object
+        "400":
+          description: Invalid query or period
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Sales report
+      tags:
+      - Admin Reports
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Returns an access token and sets the refresh token as the mekoko_refresh_token
+        cookie (HttpOnly, path /api/v1/auth). Admins log in here or at /admin/auth/login;
+        the role comes from the account.
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/auth.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.LoginResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Wrong email or password
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Log in
+      tags:
+      - Auth
+  /auth/logout:
+    post:
+      description: Ends the current session and clears the refresh cookie.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Log out
+      tags:
+      - Auth
+  /auth/password/change:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Current and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/auth.PasswordChangeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "422":
+          description: New password too short, too weak or confirmation does not match
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change password
+      tags:
+      - Auth
+  /auth/password/forgot:
+    post:
+      consumes:
+      - application/json
+      description: Sends a reset link if the email belongs to an account.
+      parameters:
+      - description: Account email
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Request a password reset email
+      tags:
+      - Auth
+  /auth/password/reset:
+    patch:
+      consumes:
+      - application/json
+      description: Uses the token from the reset email.
+      parameters:
+      - description: Token and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Invalid or expired token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "422":
+          description: Password too short, too weak or confirmation does not match
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Reset password with a token
+      tags:
+      - Auth
+  /auth/refresh:
+    post:
+      description: Reads the mekoko_refresh_token cookie (sent automatically by the
+        browser; Swagger 2 cannot model cookie parameters). Rotates the refresh cookie
+        and returns a new access token.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.LoginResponse'
+              type: object
+        "401":
+          description: Missing, invalid or expired session
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Refresh the access token
+      tags:
+      - Auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Creates a customer account and logs it in. The refresh token is
+        set as the mekoko_refresh_token cookie (HttpOnly, path /api/v1/auth).
+      parameters:
+      - description: New account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RegistrationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/auth.RegistrationResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Email already registered
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "422":
+          description: Password too short, too weak or confirmation does not match
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Register a customer
+      tags:
+      - Auth
+  /cart:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/cart.CartForUI'
+                  type: array
+              type: object
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List cart items
+      tags:
+      - Cart
+  /cart/{id}:
+    delete:
+      parameters:
+      - description: Cart item id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "400":
+          description: Missing id
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a cart item
+      tags:
+      - Cart
+  /cart/add:
+    post:
+      consumes:
+      - application/json
+      description: The price is looked up on the server.
+      parameters:
+      - description: Variant and quantity
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/cart.AddToCartRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Variant not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Item unavailable
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add to cart
+      tags:
+      - Cart
+  /order:
+    get:
+      description: 'Amounts are in kobo. Defaults: page 1, limit 10.'
+      parameters:
+      - in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - in: query
+        minimum: 1
+        name: page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/order.OrderResponse'
+                  type: array
+              type: object
+        "400":
+          description: Invalid query
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List my orders
+      tags:
+      - Orders
+  /order/{public_id}:
+    get:
+      description: Amounts are in kobo.
+      parameters:
+      - description: Order id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/order.OrderResponse'
+              type: object
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Order not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get one of my orders
+      tags:
+      - Orders
+  /order/create:
+    post:
+      consumes:
+      - application/json
+      description: Reserves stock for the items. Pay for it with /payment/initialize.
+      parameters:
+      - description: Items and delivery address
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/order.CreateOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/order.CreateOrderResponse'
+              type: object
+        "400":
+          description: Invalid body or insufficient stock
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Variant not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Item unavailable
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create an order
+      tags:
+      - Orders
+  /payment/initialize:
+    post:
+      consumes:
+      - application/json
+      description: Starts a Paystack transaction for one of your orders. Send the
+        customer to authorization_url. Reusing the idempotency_key returns the same
+        transaction.
+      parameters:
+      - description: Order and idempotency key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/payment.InitializeTransactionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/payment.InitializeTransactionResponse'
+              type: object
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Order not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Order already paid, expired, or a payment is in progress
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "502":
+          description: Paystack could not process the request
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Start a payment
+      tags:
+      - Payments
+  /payment/verify/{reference}:
+    get:
+      description: Call after Paystack redirects back to the shop. Checks the transaction
+        with Paystack, finalizes the order if paid, and returns the payment status.
+      parameters:
+      - description: Paystack transaction reference
+        in: path
+        name: reference
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/payment.VerifyTransactionStatusResponse'
+              type: object
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Payment not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: Rate limit exceeded
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Verify a payment
+      tags:
+      - Payments
+  /payment/webhook:
+    post:
+      consumes:
+      - application/json
+      description: Called by Paystack, not by clients. Authenticated by the x-paystack-signature
+        header. Handles charge.success and refund.* events; other events get 200 and
+        are ignored.
+      parameters:
+      - description: HMAC-SHA512 of the body with the Paystack secret key
+        in: header
+        name: x-paystack-signature
+        required: true
+        type: string
+      - description: Paystack event
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/payment.PaystackEnvelope'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Invalid signature
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Paystack webhook
+      tags:
+      - Payments
+  /product:
+    get:
+      description: 'Active products with their variants, paginated. Prices are in
+        naira. order is one of price_asc, price_desc, oldest_first, newest_first.
+        Repeat color to match several colours. Defaults: page 1, limit 10.'
+      parameters:
+      - collectionFormat: csv
+        in: query
+        items:
+          type: string
+        name: color
+        type: array
+      - in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - in: query
+        name: max_price
+        type: integer
+      - in: query
+        name: min_price
+        type: integer
+      - enum:
+        - price_asc
+        - price_desc
+        - oldest_first
+        - newest_first
+        in: query
+        name: order
+        type: string
+      - in: query
+        minimum: 1
+        name: page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/product.GetProductsResponse'
+                  type: array
+              type: object
+        "400":
+          description: Invalid query or min_price above max_price
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: List products
+      tags:
+      - Products
+  /product/{public_id}:
+    get:
+      parameters:
+      - description: Product id
+        in: path
+        name: public_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/product.GetProductsResponse'
+              type: object
+        "404":
+          description: Product not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Get a product by id
+      tags:
+      - Products
+  /product/slug/{slug}:
+    get:
+      parameters:
+      - description: Product slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/product.GetProductsResponse'
+              type: object
+        "404":
+          description: Product not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Get a product by slug
+      tags:
+      - Products
+  /profile/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/user.ProfileResponse'
+              type: object
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Profile not found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get my profile
+      tags:
+      - Profile
+  /waitlist/count:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  type: integer
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Count waitlist entries
+      tags:
+      - Waitlist
+  /waitlist/entries:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.SuccessResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/waitlist.WaitlistEntry'
+                  type: array
+              type: object
+        "401":
+          description: Missing or invalid access token
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Not an admin
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List waitlist entries
+      tags:
+      - Waitlist
+  /waitlist/join:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Email to add
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/waitlist.WaitlistRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.MessageResponse'
+        "400":
+          description: Invalid body
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: Join the waitlist
+      tags:
+      - Waitlist
+schemes:
+- http
+- https
+securityDefinitions:
+  BearerAuth:
+    description: Access token from login, register or refresh, sent as "Bearer <token>".
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

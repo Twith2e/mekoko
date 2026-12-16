@@ -17,6 +17,17 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{service: svc}
 }
 
+// GetProfile handles GET /profile/me.
+//
+//	@Summary	Get my profile
+//	@Tags		Profile
+//	@Produce	json
+//	@Success	200	{object}	response.SuccessResponse{data=user.ProfileResponse}
+//	@Security	BearerAuth
+//	@Failure	401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure	404	{object}	response.ErrorResponse	"Profile not found"
+//	@Failure	500	{object}	response.ErrorResponse
+//	@Router		/profile/me [get]
 func (h *Handler) GetProfile(c *gin.Context) {
 	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
 	if pid == "" {

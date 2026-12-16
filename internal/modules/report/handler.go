@@ -38,6 +38,19 @@ func respondError(c *gin.Context, err error) {
 // SalesReport serves GET /admin/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD.
 // Both dates are inclusive, in Nigerian time. With no dates it covers the
 // last 30 days, today included.
+//
+//	@Summary		Sales report
+//	@Description	from and to are YYYY-MM-DD in Nigerian time, both inclusive, at most 366 days apart. Default: the last 30 days. Amounts are in kobo. fulfilment counts paid orders by delivery status across all time.
+//	@Tags			Admin Reports
+//	@Produce		json
+//	@Param			query	query		SalesReportQuery	false	"Period and options"
+//	@Success		200		{object}	response.SuccessResponse{data=report.SalesReport}
+//	@Failure		400		{object}	response.ErrorResponse	"Invalid query or period"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/reports/sales [get]
 func (h *Handler) SalesReport(c *gin.Context) {
 	var query SalesReportQuery
 	if err := c.ShouldBindQuery(&query); err != nil {

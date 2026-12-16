@@ -21,6 +21,23 @@ func NewAdminHandler(service *Service, isProd bool) *AdminHandler {
 	}
 }
 
+// Register handles POST /admin/auth/register.
+//
+//	@Summary		Register an admin
+//	@Description	Only an existing admin can create another admin account.
+//	@Tags			Admin Auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		RegistrationRequest	true	"New admin account"
+//	@Success		200		{object}	response.SuccessResponse{data=auth.RegistrationResponse}
+//	@Failure		400		{object}	response.ErrorResponse	"Invalid body"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		409	{object}	response.ErrorResponse	"Email already registered"
+//	@Failure		422	{object}	response.ErrorResponse	"Password too short, too weak or confirmation does not match"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/auth/register [post]
 func (h *AdminHandler) Register(c *gin.Context) {
 	var req RegistrationRequest
 	if err := c.ShouldBind(&req); err != nil {

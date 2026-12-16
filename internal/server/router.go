@@ -26,8 +26,12 @@ import (
 	"strings"
 	"time"
 
+	_ "mekoko/docs"
+
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 func NewRouter(ctx context.Context, cfg config.Config) (*gin.Engine, error) {
@@ -62,6 +66,13 @@ func NewRouter(ctx context.Context, cfg config.Config) (*gin.Engine, error) {
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+
+	// Swagger UI at /swagger/index.html, off in production so the full API
+	// surface (admin endpoints included) is not published there. Regenerate
+	// the docs package with the swag command in internal/response/docs.go.
+	if !stringToBool(cfg.IsProd) {
+		r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	}
 
 	api := r.Group("/api")
 	apiV1 := api.Group("/v1")

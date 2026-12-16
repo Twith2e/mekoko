@@ -30,6 +30,20 @@ func respondError(c *gin.Context, err error) {
 	})
 }
 
+// ListOrders handles GET /admin/orders.
+//
+//	@Summary		List all orders
+//	@Description	Amounts are in kobo. from and to are YYYY-MM-DD in Nigerian time (WAT), both inclusive. payment_status: pending, failed, success. delivery_status: stitching, yarn_ready, in_transit, delivered, cancelled, tangled. search matches an exact order id, or part of the customer email, recipient name or phone. Defaults: page 1, limit 20.
+//	@Tags			Admin Orders
+//	@Produce		json
+//	@Param			query	query		AdminListOrdersQuery	false	"Filters and pagination"
+//	@Success		200		{object}	response.SuccessResponse{data=[]order.AdminOrderSummaryResponse}
+//	@Failure		400		{object}	response.ErrorResponse	"Invalid query or from after to"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/orders [get]
 func (h *AdminHandler) ListOrders(c *gin.Context) {
 	var query AdminListOrdersQuery
 	if err := c.ShouldBindQuery(&query); err != nil {
@@ -84,6 +98,20 @@ func (h *AdminHandler) ListOrders(c *gin.Context) {
 	})
 }
 
+// GetOrder handles GET /admin/orders/{public_id}.
+//
+//	@Summary		Get an order
+//	@Description	Full detail with items, payments and refunds. Amounts are in kobo.
+//	@Tags			Admin Orders
+//	@Produce		json
+//	@Param			public_id	path		string	true	"Order id"
+//	@Success		200			{object}	response.SuccessResponse{data=order.AdminOrderDetailResponse}
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		404	{object}	response.ErrorResponse	"Order not found"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/orders/{public_id} [get]
 func (h *AdminHandler) GetOrder(c *gin.Context) {
 	detail, err := h.service.GetOrderDetailForAdmin(c.Request.Context(), c.Param("public_id"))
 	if err != nil {
@@ -93,6 +121,24 @@ func (h *AdminHandler) GetOrder(c *gin.Context) {
 	respondOrderDetail(c, detail, "")
 }
 
+// UpdateDeliveryStatus handles PATCH /admin/orders/{public_id}/status.
+//
+//	@Summary		Update delivery status
+//	@Description	To cancel an order, use the cancel endpoint, which also refunds it.
+//	@Tags			Admin Orders
+//	@Accept			json
+//	@Produce		json
+//	@Param			public_id	path		string						true	"Order id"
+//	@Param			body		body		UpdateDeliveryStatusRequest	true	"New status"
+//	@Success		200			{object}	response.SuccessResponse{data=order.AdminOrderDetailResponse}
+//	@Failure		400			{object}	response.ErrorResponse	"Invalid body"
+//	@Security		BearerAuth
+//	@Failure		401	{object}	response.ErrorResponse	"Missing or invalid access token"
+//	@Failure		403	{object}	response.ErrorResponse	"Not an admin"
+//	@Failure		404	{object}	response.ErrorResponse	"Order not found"
+//	@Failure		409	{object}	response.ErrorResponse	"Order not paid, already cancelled, or status change not allowed"
+//	@Failure		500	{object}	response.ErrorResponse
+//	@Router			/admin/orders/{public_id}/status [patch]
 func (h *AdminHandler) UpdateDeliveryStatus(c *gin.Context) {
 	var payload UpdateDeliveryStatusRequest
 	if err := c.ShouldBindJSON(&payload); err != nil {
