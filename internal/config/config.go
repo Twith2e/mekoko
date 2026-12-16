@@ -22,6 +22,10 @@ type Config struct {
 	CloudinaryApiSecret string
 	PaystackSecretKey   string
 	PaystackBaseURL     string
+	// ClientIPHeader names the header the hosting proxy sets to the real
+	// client IP, for example CF-Connecting-IP behind Cloudflare. Empty means
+	// gin's default (X-Forwarded-For), which clients can forge.
+	ClientIPHeader string
 }
 
 func Load() Config {
@@ -42,6 +46,7 @@ func Load() Config {
 		CloudinaryApiSecret: getEnv("CLOUDINARY_API_SECRET", ""),
 		PaystackSecretKey:   getEnv("PAYSTACK_SECRET_KEY", ""),
 		PaystackBaseURL:     getEnv("PAYSTACK_BASE_URL", "https://api.paystack.co"),
+		ClientIPHeader:      getEnv("CLIENT_IP_HEADER", ""),
 	}
 }
 

@@ -62,17 +62,37 @@ func (r *Repository) FindProductVariantByPublicID(ctx context.Context, variantPu
 	return &productVariant, nil
 }
 
+// MaxCartQuantity matches the checkout limit per variant.
+const MaxCartQuantity = 20
+
+// FindVariantPrice returns a variant's internal id and its current unit price
+// in kobo after discount, using the same rounding as checkout. Archived
+// products and variants are not found, so they can't be added to a cart.
+func (r *Repository) FindVariantPrice(ctx context.Context, variantPublicID string) (int64, int64, error) {
+	query := `
+		SELECT v.id, p.base_price * (100 - p.discount_percentage) / 100
+		FROM product_variants v
+		JOIN products p ON p.id = v.product_id
+		WHERE v.public_id = $1 AND v.is_active AND p.is_active
+	`
+
+	var variantID, unitPrice int64
+	err := r.db.QueryRowContext(ctx, query, variantPublicID).Scan(&variantID, &unitPrice)
+	return variantID, unitPrice, err
+}
+
 func (r *Repository) AddToCart(ctx context.Context, cartPublic_id string, user_id, variant_id, unit_price_at_selection, quantity int64) error {
 	query := `
 		INSERT INTO cart_items (public_id, user_id, variant_id, unit_price_at_selection, quantity)
-		VALUES ($1, $2, $3, $4, $5)
+		VALUES ($1, $2, $3, $4, LEAST($5, $6))
 		ON CONFLICT (user_id, variant_id)
 		DO UPDATE SET
-			quantity = cart_items.quantity + EXCLUDED.quantity,
+			quantity = LEAST(cart_items.quantity + EXCLUDED.quantity, $6),
+			unit_price_at_selection = EXCLUDED.unit_price_at_selection,
 			updated_at = NOW()
 	`
 
-	if _, err := r.db.ExecContext(ctx, query, cartPublic_id, user_id, variant_id, unit_price_at_selection, quantity); err != nil {
+	if _, err := r.db.ExecContext(ctx, query, cartPublic_id, user_id, variant_id, unit_price_at_selection, quantity, MaxCartQuantity); err != nil {
 		return err
 	}
 

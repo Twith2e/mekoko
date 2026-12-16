@@ -3,7 +3,9 @@ package cart
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log"
+	appErr "mekoko/internal/errors"
 
 	"github.com/google/uuid"
 )
@@ -24,21 +26,25 @@ func (s *Service) AddToCart(ctx context.Context, userPublicID string, payload Ad
 		return err
 	}
 
-	productVariant, err := s.repo.FindProductVariantByPublicID(ctx, payload.VariantID)
+	variantID, unitPrice, err := s.repo.FindVariantPrice(ctx, payload.VariantID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			// No such variant, or it has been archived.
+			return appErr.ErrItemUnavailable
+		}
+		log.Printf("failed to look up variant %s: %v", payload.VariantID, err)
 		return err
 	}
 
 	cartItemPublicID := uuid.NewString()
 
-	if err := s.repo.AddToCart(ctx, cartItemPublicID, user.ID, productVariant.ID, payload.UnitPriceAtSelection, payload.Quantity); err != nil {
+	if err := s.repo.AddToCart(ctx, cartItemPublicID, user.ID, variantID, unitPrice, payload.Quantity); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (s *Service) FetchAllCartItems(ctx context.Context, userPublicID string) ([]CartForUI, error) {
-	log.Printf("pid from service: %s", userPublicID)
 	user, err := s.repo.FindUserByPublicID(ctx, userPublicID)
 	if err != nil {
 		return nil, err
@@ -47,6 +53,12 @@ func (s *Service) FetchAllCartItems(ctx context.Context, userPublicID string) ([
 	cartItems, err := s.repo.FetchAllCartItems(ctx, user.ID)
 	if err != nil {
 		return nil, err
+	}
+
+	// Prices are stored in kobo; the API returns naira, like the product
+	// endpoints do.
+	for i := range cartItems {
+		cartItems[i].UnitPriceAtSelection /= 100
 	}
 
 	return cartItems, nil

@@ -56,6 +56,7 @@ func (p PaymentStatus) Message() string {
 type InitializeTransactionRequest struct {
 	Amount      int64             `json:"amount"`
 	Email       string            `json:"email"`
+	Reference   string            `json:"reference,omitempty"`
 	Channels    []PaystackChannel `json:"channels,omitempty"`
 	CallbackURL string            `json:"callback_url,omitempty"`
 }
@@ -226,4 +227,30 @@ type VerifyTransactionCustomer struct {
 	Email                    string  `json:"email"`
 	CustomerCode             string  `json:"customer_code"`
 	InternationalFormatPhone *string `json:"international_format_phone"`
+}
+
+// CreateRefundRequest is the body of POST /refund. Transaction is the
+// reference of the transaction to refund; Amount is in the smallest
+// currency unit (kobo) and cannot exceed the transaction amount.
+type CreateRefundRequest struct {
+	Transaction  string `json:"transaction"`
+	Amount       int64  `json:"amount,omitempty"`
+	Currency     string `json:"currency,omitempty"`
+	CustomerNote string `json:"customer_note,omitempty"`
+	MerchantNote string `json:"merchant_note,omitempty"`
+}
+
+// RefundData holds the only fields of a Paystack refund this app reads,
+// so an unexpected change elsewhere in the reply can't break decoding.
+// Status is one of pending, processing, processed, failed or
+// needs-attention.
+type RefundData struct {
+	ID     int64  `json:"id"`
+	Status string `json:"status"`
+}
+
+type RefundResponse struct {
+	Status  bool       `json:"status"`
+	Message string     `json:"message"`
+	Data    RefundData `json:"data"`
 }

@@ -1,3 +1,2 @@
-ALTER TABLE product_variants
-DROP COLUMN created_at
-DROP COLUMN updated_at;
+-- No-op: 20260514220832 owns these columns, and its down migration drops them.
+SELECT 1;

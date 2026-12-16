@@ -23,6 +23,10 @@ const reconciliationInterval = 10 * time.Minute
 func (s *Service) ReconcilePendingPayments(ctx context.Context) {
 	cutoff := time.Now().Add(-PendingPaymentMaxAge)
 
+	if err := s.repo.FailStalledSetups(ctx, cutoff); err != nil {
+		log.Printf("reconciliation: failed to close stalled payment setups: %v", err)
+	}
+
 	pending, err := s.repo.FindStalePendingPayments(ctx, cutoff)
 	if err != nil {
 		log.Printf("reconciliation: failed to list stale pending payments: %v", err)
@@ -48,6 +52,7 @@ func StartReconciliationJob(ctx context.Context, s *Service) {
 			return
 		case <-ticker.C:
 			s.ReconcilePendingPayments(ctx)
+			s.ReconcileRefunds(ctx)
 		}
 	}
 }

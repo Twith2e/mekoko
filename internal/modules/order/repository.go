@@ -6,6 +6,9 @@ import (
 	"log"
 	"mekoko/internal/domain"
 	appErr "mekoko/internal/errors"
+	"time"
+
+	"github.com/lib/pq"
 )
 
 type DBTX interface {
@@ -47,20 +50,27 @@ func (r *Repository) FindUserByPublicID(ctx context.Context, publicID string) (*
 	return &user, nil
 }
 
-func (r *Repository) FetchProducts(ctx context.Context, variantIDs []string) ([]NewOrderDetails, error) {
+// LockVariantsForOrder reads the variants being ordered, with their prices,
+// and locks the variant rows until the transaction ends. Must run inside a
+// transaction. Rows are locked in id order so two checkouts that share
+// variants always lock them in the same order and cannot deadlock.
+func (r *Repository) LockVariantsForOrder(ctx context.Context, variantPublicIDs []string) ([]NewOrderDetails, error) {
 	query := `
 		SELECT p.id, p.name, p.discount_percentage, p.base_price,
 		       v.id, v.public_id, v.stock_quantity
-		FROM products p
-		JOIN product_variants v ON p.id = v.product_id
-		WHERE v.public_id = ANY($1)
+		FROM product_variants v
+		JOIN products p ON p.id = v.product_id
+		WHERE v.public_id = ANY($1) AND v.is_active AND p.is_active
+		ORDER BY v.id
+		FOR UPDATE OF v
 	`
-	rows, err := r.db.QueryContext(ctx, query, variantIDs)
+	rows, err := r.db.QueryContext(ctx, query, pq.Array(variantPublicIDs))
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 
-	orderProducts := make([]NewOrderDetails, 0)
+	orderProducts := make([]NewOrderDetails, 0, len(variantPublicIDs))
 	for rows.Next() {
 		var o NewOrderDetails
 		if err := rows.Scan(&o.ProductID, &o.ProductName, &o.DiscountPercentage, &o.BasePrice, &o.VariantID, &o.VariantPublicID, &o.StockQuantity); err != nil {
@@ -69,7 +79,46 @@ func (r *Repository) FetchProducts(ctx context.Context, variantIDs []string) ([]
 		orderProducts = append(orderProducts, o)
 	}
 
-	return orderProducts, nil
+	return orderProducts, rows.Err()
+}
+
+// LockOrderVariants locks the variant rows of an order's items, in id order,
+// before their stock is changed. This keeps the same lock order as checkout,
+// so expiring or reviving an order cannot deadlock with a checkout.
+func (r *Repository) LockOrderVariants(ctx context.Context, orderID int64) error {
+	query := `
+		SELECT id
+		FROM product_variants
+		WHERE id IN (SELECT variant_id FROM order_items WHERE order_id = $1)
+		ORDER BY id
+		FOR UPDATE
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, orderID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+	}
+	return rows.Err()
+}
+
+// ClearCartForOrder removes the order's variants from its owner's cart. Run
+// it when the order is paid.
+func (r *Repository) ClearCartForOrder(ctx context.Context, orderID int64) error {
+	query := `
+		DELETE FROM cart_items c
+		USING orders o, order_items oi
+		WHERE o.id = $1
+		  AND oi.order_id = o.id
+		  AND c.user_id = o.user_id
+		  AND c.variant_id = oi.variant_id
+	`
+
+	_, err := r.db.ExecContext(ctx, query, orderID)
+	return err
 }
 
 func (r *Repository) CreateOrder(ctx context.Context, order CreateOrder) (*domain.Order, error) {
@@ -106,14 +155,14 @@ func (r *Repository) CreateOrderItem(ctx context.Context, orderID int64, unitPri
 // so two concurrent orders for the last unit cannot both succeed. Returns false
 // (with no error) when there was not enough stock, so the caller can roll the
 // transaction back and report an out-of-stock error.
-func (r *Repository) DecrementVariantStock(ctx context.Context, variantPublicID string, quantity int64) (bool, error) {
+func (r *Repository) DecrementVariantStock(ctx context.Context, variantID int64, quantity int64) (bool, error) {
 	query := `
 		UPDATE product_variants
-		SET stock_quantity = stock_quantity - $1
-		WHERE public_id = $2 AND stock_quantity >= $1
+		SET stock_quantity = stock_quantity - $1, updated_at = NOW()
+		WHERE id = $2 AND stock_quantity >= $1
 	`
 
-	res, err := r.db.ExecContext(ctx, query, quantity, variantPublicID)
+	res, err := r.db.ExecContext(ctx, query, quantity, variantID)
 	if err != nil {
 		return false, err
 	}
@@ -152,11 +201,147 @@ func (r *Repository) UpdatePaymentStatusByID(ctx context.Context, orderID int64,
 	return affected == 1, nil
 }
 
+// FindExpiredPendingOrderIDs returns up to limit orders that are still
+// awaiting payment and were placed before cutoff, oldest first.
+func (r *Repository) FindExpiredPendingOrderIDs(ctx context.Context, cutoff time.Time, limit int) ([]int64, error) {
+	query := `
+		SELECT id
+		FROM orders
+		WHERE payment_status = 'pending' AND ordered_at < $1
+		ORDER BY ordered_at
+		LIMIT $2
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, cutoff, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make([]int64, 0)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+
+	return ids, rows.Err()
+}
+
+// ExpireOrder cancels an order that is still pending and records that its
+// stock is being released. It returns false when the order is no longer
+// pending: it was paid, or another run expired it first. In that case the
+// caller must not release stock.
+func (r *Repository) ExpireOrder(ctx context.Context, orderID int64) (bool, error) {
+	query := `
+		UPDATE orders
+		SET payment_status = 'failed',
+		    delivery_status = 'cancelled',
+		    stock_released_at = NOW(),
+		    updated_at = NOW()
+		WHERE id = $1 AND payment_status = 'pending'
+	`
+
+	res, err := r.db.ExecContext(ctx, query, orderID)
+	if err != nil {
+		return false, err
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+
+	return affected == 1, nil
+}
+
+// ReleaseOrderStock puts every unit on the order back into stock. Call it
+// only in the same transaction as a successful ExpireOrder, so each order's
+// stock is released at most once.
+func (r *Repository) ReleaseOrderStock(ctx context.Context, orderID int64) error {
+	query := `
+		UPDATE product_variants v
+		SET stock_quantity = v.stock_quantity + oi.quantity,
+		    updated_at = NOW()
+		FROM (
+			SELECT variant_id, SUM(quantity) AS quantity
+			FROM order_items
+			WHERE order_id = $1
+			GROUP BY variant_id
+		) AS oi
+		WHERE v.id = oi.variant_id
+	`
+
+	_, err := r.db.ExecContext(ctx, query, orderID)
+	return err
+}
+
+// ReviveExpiredOrder marks an expired order as paid. Used when a payment
+// succeeds after the order expired. It returns false unless the order
+// expired on its own: an order an admin cancelled stays cancelled. Call it
+// in the same transaction as ReserveOrderStock, and roll back if the stock
+// cannot be taken again.
+func (r *Repository) ReviveExpiredOrder(ctx context.Context, orderID int64) (bool, error) {
+	query := `
+		UPDATE orders
+		SET payment_status = 'success',
+		    delivery_status = 'stitching',
+		    stock_released_at = NULL,
+		    updated_at = NOW()
+		WHERE id = $1 AND payment_status = 'failed' AND stock_released_at IS NOT NULL
+		  AND cancelled_at IS NULL
+	`
+
+	res, err := r.db.ExecContext(ctx, query, orderID)
+	if err != nil {
+		return false, err
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+
+	return affected == 1, nil
+}
+
+// ReserveOrderStock takes the order's units out of stock again, using the
+// same guard as DecrementVariantStock. It returns false if any variant is
+// short; the caller must then roll back, because the variants that did
+// have enough were already decremented.
+func (r *Repository) ReserveOrderStock(ctx context.Context, orderID int64) (bool, error) {
+	query := `
+		WITH needed AS (
+			SELECT variant_id, SUM(quantity) AS quantity
+			FROM order_items
+			WHERE order_id = $1
+			GROUP BY variant_id
+		), reserved AS (
+			UPDATE product_variants v
+			SET stock_quantity = v.stock_quantity - n.quantity,
+			    updated_at = NOW()
+			FROM needed n
+			WHERE v.id = n.variant_id AND v.stock_quantity >= n.quantity
+			RETURNING v.id
+		)
+		SELECT (SELECT COUNT(*) FROM needed), (SELECT COUNT(*) FROM reserved)
+	`
+
+	var needed, reserved int64
+	if err := r.db.QueryRowContext(ctx, query, orderID).Scan(&needed, &reserved); err != nil {
+		return false, err
+	}
+
+	return needed == reserved, nil
+}
+
 // ListOrdersByUserID returns a page of orders for a user, newest first, plus
 // the total count for pagination.
 func (r *Repository) ListOrdersByUserID(ctx context.Context, userID int64, limit, offset int) ([]domain.Order, int64, error) {
 	query := `
-		SELECT id, public_id, user_id, subtotal, total_amount, delivery_fee, delivery_status, payment_status, currency, recipient_name, phone, address_line1, address_line2, city, state, postal_code, country, discount_amount, ordered_at, delivered_at
+		SELECT id, public_id, user_id, subtotal, total_amount, delivery_fee, delivery_status, payment_status, currency, recipient_name, phone, address_line1, COALESCE(address_line2, ''), city, state, postal_code, country, COALESCE(discount_amount, 0), ordered_at, delivered_at
 		FROM orders
 		WHERE user_id = $1
 		ORDER BY ordered_at DESC
@@ -192,7 +377,7 @@ func (r *Repository) ListOrdersByUserID(ctx context.Context, userID int64, limit
 
 func (r *Repository) GetOrderByPublicID(ctx context.Context, publicID string) (*domain.Order, error) {
 	query := `
-		SELECT id, public_id, user_id, subtotal, total_amount, delivery_fee, delivery_status, payment_status, currency, recipient_name, phone, address_line1, address_line2, city, state, postal_code, country, discount_amount, ordered_at, delivered_at FROM orders WHERE public_id = $1
+		SELECT id, public_id, user_id, subtotal, total_amount, delivery_fee, delivery_status, payment_status, currency, recipient_name, phone, address_line1, COALESCE(address_line2, ''), city, state, postal_code, country, COALESCE(discount_amount, 0), ordered_at, delivered_at FROM orders WHERE public_id = $1
 	`
 
 	row := r.db.QueryRowContext(ctx, query, publicID)

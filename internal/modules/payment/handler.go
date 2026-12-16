@@ -1,6 +1,7 @@
 package payment
 
 import (
+	"errors"
 	"log"
 	appErr "mekoko/internal/errors"
 	"mekoko/internal/middleware"
@@ -63,6 +64,16 @@ func (h *Handler) InitializeTransaction(c *gin.Context) {
 // nothing (no signature, browser-controlled), so this triggers the same
 // verify-and-finalize path the webhook uses, then reports the outcome.
 func (h *Handler) VerifyTransactionStatus(c *gin.Context) {
+	pid := strings.TrimSpace(c.GetString(middleware.PublicIDContextKey))
+	if pid == "" {
+		mapped := response.MapError(appErr.ErrUnauthorized)
+		c.AbortWithStatusJSON(mapped.Status, response.APIResponse[any]{
+			Status: "error",
+			Error:  &mapped.Error,
+		})
+		return
+	}
+
 	reference := strings.TrimSpace(c.Param("reference"))
 	if reference == "" {
 		mapped := response.MapError(appErr.ErrInvalidRequestQuery)
@@ -73,10 +84,13 @@ func (h *Handler) VerifyTransactionStatus(c *gin.Context) {
 		return
 	}
 
-	status, err := h.service.VerifyAndFinalizeTransaction(c.Request.Context(), reference)
+	status, err := h.service.VerifyTransactionForUser(c.Request.Context(), pid, reference)
 	if err != nil {
 		log.Printf("VerifyTransactionStatus failed for reference %s: %v", reference, err)
-		mapped := response.MapError(appErr.ErrVerifyingTransaction)
+		if !errors.Is(err, appErr.ErrPaymentNotFound) {
+			err = appErr.ErrVerifyingTransaction
+		}
+		mapped := response.MapError(err)
 		c.AbortWithStatusJSON(mapped.Status, response.APIResponse[any]{
 			Status: "error",
 			Error:  &mapped.Error,

@@ -1,6 +1,6 @@
 INSERT INTO users (public_id, first_name, last_name, email, password_hash, role)
 VALUES (
-    gen_random_uuid()::text,
+    gen_random_uuid(),
     'Mekoko',
     'Admin',
     'hellomekoko@gmail.com',

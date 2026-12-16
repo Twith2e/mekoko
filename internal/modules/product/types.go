@@ -28,6 +28,26 @@ type NewVariant struct {
 	ImageURL      string
 }
 
+// ProductUpdate holds the product fields to change; nil means leave as is.
+// BasePrice is in kobo.
+type ProductUpdate struct {
+	Name               *string
+	Description        *string
+	BasePrice          *int64
+	DiscountPercentage *int
+	IsActive           *bool
+}
+
+// VariantUpdate holds the variant fields to change; nil means leave as is.
+// StockDelta is added to the current stock (negative to remove units).
+type VariantUpdate struct {
+	Color      *string
+	Size       *string
+	ImageURL   *string
+	IsActive   *bool
+	StockDelta *int64
+}
+
 type Filter struct {
 	Order    FilterType
 	Color    []string

@@ -7,10 +7,12 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"time"
 
@@ -38,12 +40,15 @@ func NewPaystack(secretKey string, baseURL string) *Paystack {
 	}
 }
 
-func (p *Paystack) InitializeTransaction(ctx context.Context, amount int64, email, callbackURL string) (*InitializeTransactionResponse, error) {
+// InitializeTransaction opens a Paystack transaction under our own reference,
+// so the payment row can be saved before Paystack is called.
+func (p *Paystack) InitializeTransaction(ctx context.Context, amount int64, email, reference, callbackURL string) (*InitializeTransactionResponse, error) {
 	url := p.BaseURL + "/transaction/initialize"
 
 	payload := InitializeTransactionRequest{
 		Amount:      amount,
 		Email:       email,
+		Reference:   reference,
 		CallbackURL: callbackURL,
 	}
 
@@ -76,8 +81,6 @@ func (p *Paystack) InitializeTransaction(ctx context.Context, amount int64, emai
 		return nil, &appErr.PaystackError{Status: resp.StatusCode, Message: string(body)}
 	}
 
-	log.Printf("Transaction initialized successfully for email: %s", email)
-
 	var result InitializeTransactionResponse
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		log.Printf("Failed to decode response: %v", err)
@@ -105,7 +108,9 @@ func (p *Paystack) ValidateSignature(ctx context.Context, signature string, body
 }
 
 func (p *Paystack) VerifyTransaction(ctx context.Context, reference string) (*VerifyTransactionResponse, error) {
-	url := fmt.Sprintf("%s/transaction/verify/%s", p.BaseURL, reference)
+	// The reference can come from a URL path the client controls; escape it
+	// so it can only ever be one path segment of this endpoint.
+	url := fmt.Sprintf("%s/transaction/verify/%s", p.BaseURL, neturl.PathEscape(reference))
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -132,4 +137,76 @@ func (p *Paystack) VerifyTransaction(ctx context.Context, reference string) (*Ve
 		return nil, appErr.ErrServiceUnavailable
 	}
 	return &result, nil
+}
+
+// CreateRefund asks Paystack to refund amount (kobo) of the transaction with
+// this reference. Paystack queues it; the result arrives later by webhook
+// or through FetchRefund.
+func (p *Paystack) CreateRefund(ctx context.Context, reference string, amount int64, currency, merchantNote string) (*RefundResponse, error) {
+	body, err := json.Marshal(CreateRefundRequest{
+		Transaction:  reference,
+		Amount:       amount,
+		Currency:     currency,
+		MerchantNote: merchantNote,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return p.doRefundRequest(ctx, http.MethodPost, p.BaseURL+"/refund", body)
+}
+
+// FetchRefund returns the current state of a refund.
+func (p *Paystack) FetchRefund(ctx context.Context, refundID int64) (*RefundResponse, error) {
+	return p.doRefundRequest(ctx, http.MethodGet, fmt.Sprintf("%s/refund/%d", p.BaseURL, refundID), nil)
+}
+
+func (p *Paystack) doRefundRequest(ctx context.Context, method, url string, body []byte) (*RefundResponse, error) {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, url, reader)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.SecretKey)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	resp, err := p.Client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		respBody, _ := io.ReadAll(resp.Body)
+		log.Printf("paystack %s %s: non-OK response %d: %s", method, req.URL.Path, resp.StatusCode, respBody)
+		return nil, &appErr.PaystackError{Status: resp.StatusCode, Message: paystackMessage(respBody)}
+	}
+
+	var result RefundResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || result.Data.ID == 0 {
+		return nil, fmt.Errorf("%w: %v", ErrUnreadableResponse, err)
+	}
+	return &result, nil
+}
+
+// ErrUnreadableResponse means Paystack answered with success but the reply
+// could not be read, so whether the request took effect is unknown.
+var ErrUnreadableResponse = errors.New("paystack reply could not be read")
+
+// paystackMessage pulls the human-readable "message" out of a Paystack
+// error body, falling back to the raw body.
+func paystackMessage(body []byte) string {
+	var parsed struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &parsed) == nil && parsed.Message != "" {
+		return parsed.Message
+	}
+	return strings.TrimSpace(string(body))
 }

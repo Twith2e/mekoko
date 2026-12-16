@@ -2,7 +2,10 @@ package payment
 
 import (
 	"context"
+	"database/sql"
 	"log"
+	"mekoko/internal/orderemail"
+	"strings"
 	"time"
 )
 
@@ -40,15 +43,26 @@ func (s *Service) VerifyAndFinalizeTransaction(ctx context.Context, reference st
 		return "pending", nil
 	}
 
-	// Never trust a "success" whose amount doesn't match what we expected —
-	// this should never legitimately happen, so it's worth a loud, distinct
-	// log line rather than silently recording the order as paid.
-	if status == "success" && result.Data.Amount != payment.Amount {
-		log.Printf("SECURITY: amount mismatch for reference %s: expected %d, got %d — marking failed", reference, payment.Amount, result.Data.Amount)
+	// Never trust a "success" whose amount or currency doesn't match what we
+	// expected — this should never legitimately happen, so it's worth a loud,
+	// distinct log line rather than silently recording the order as paid.
+	if status == "success" && (result.Data.Amount != payment.Amount || !strings.EqualFold(result.Data.Currency, payment.Currency)) {
+		log.Printf("SECURITY: amount/currency mismatch for reference %s: expected %d %s, got %d %s — marking failed",
+			reference, payment.Amount, payment.Currency, result.Data.Amount, result.Data.Currency)
 		status = "failed"
 	}
 
-	finalized, err := s.repo.FinalizePayment(ctx, reference, status, parsePaidAt(result.Data.PaidAt))
+	// The payment row and the order change commit together. If the order
+	// update fails, the payment stays pending and reconciliation retries it.
+	// Before this, a failure here left the payment finalized and the order
+	// stuck unpaid with nothing to retry it.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+
+	finalized, err := s.repo.WithTx(tx).FinalizePayment(ctx, reference, status, parsePaidAt(result.Data.PaidAt))
 	if err != nil {
 		// Already logged inside FinalizePayment with query context.
 		return "", err
@@ -59,9 +73,58 @@ func (s *Service) VerifyAndFinalizeTransaction(ctx context.Context, reference st
 		return status, nil
 	}
 
-	if _, err := s.orderService.UpdatePaymentStatus(ctx, payment.OrderID, status); err != nil {
-		log.Printf("payment %s finalized but failed to update order %d payment status: %v", reference, payment.OrderID, err)
+	needsRefund, err := s.orderService.ApplyPaymentResult(ctx, tx, payment.OrderID, status)
+	if err != nil {
+		log.Printf("failed to apply payment %s to order %d: %v", reference, payment.OrderID, err)
 		return "", err
+	}
+
+	// The order couldn't take this payment (already paid, cancelled, or
+	// sold out after expiring). The money has been taken, so give it back.
+	var refundID int64
+	if needsRefund {
+		id, created, err := s.repo.WithTx(tx).CreateRefund(ctx, *payment,
+			"Payment could not be applied: the order was already paid, cancelled or sold out")
+		if err != nil {
+			log.Printf("failed to record refund for payment %s: %v", reference, err)
+			return "", err
+		}
+		if created {
+			refundID = id
+			if err := s.mailer.Queue(ctx, tx, orderemail.PaymentRefunded, "payment_refunded:"+reference,
+				payment.OrderID, orderemail.Details{AmountKobo: payment.Amount}); err != nil {
+				log.Printf("failed to queue refund email for payment %s: %v", reference, err)
+				return "", err
+			}
+		}
+	}
+
+	// This payment paid for its order: confirm it to the customer. Keyed by
+	// order, so an order is confirmed once however it came to be paid.
+	confirmed := false
+	if status == "success" && !needsRefund {
+		orderPublicID, err := s.orderPublicID(ctx, tx, payment.OrderID)
+		if err != nil {
+			return "", err
+		}
+		if err := s.mailer.Queue(ctx, tx, orderemail.OrderConfirmed, "order_confirmed:"+orderPublicID,
+			payment.OrderID, orderemail.Details{}); err != nil {
+			log.Printf("failed to queue confirmation email for order %d: %v", payment.OrderID, err)
+			return "", err
+		}
+		confirmed = true
+	}
+
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	if refundID != 0 || confirmed {
+		s.mailer.Wake()
+	}
+
+	if refundID != 0 {
+		log.Printf("payment %s could not be applied to order %d; refunding it", reference, payment.OrderID)
+		s.sendRefund(ctx, refundID)
 	}
 
 	return status, nil
@@ -87,4 +150,10 @@ func parsePaidAt(raw string) *time.Time {
 	}
 
 	return &t
+}
+
+func (s *Service) orderPublicID(ctx context.Context, tx *sql.Tx, orderID int64) (string, error) {
+	var publicID string
+	err := tx.QueryRowContext(ctx, `SELECT public_id FROM orders WHERE id = $1`, orderID).Scan(&publicID)
+	return publicID, err
 }

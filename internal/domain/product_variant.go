@@ -10,6 +10,7 @@ type ProductVariant struct {
 	Size          string
 	ImageURL      string
 	StockQuantity int64
+	IsActive      bool
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }

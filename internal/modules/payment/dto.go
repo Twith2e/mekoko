@@ -22,6 +22,36 @@ type PaystackEnvelope struct {
 	Event string `json:"event"`
 }
 
+// PaystackRefundEvent is the part of a refund.* webhook this app reads.
+type PaystackRefundEvent struct {
+	Event string `json:"event"`
+	Data  struct {
+		TransactionReference string `json:"transaction_reference"`
+	} `json:"data"`
+}
+
+// CancelOrderRequest is the body of the admin cancel endpoint. The reason is
+// kept on the order and sent to Paystack as the refund's merchant note.
+type CancelOrderRequest struct {
+	Reason string `json:"reason" binding:"required,min=3,max=500"`
+}
+
+// RefundResponse is one refund in the admin cancel and retry responses.
+// Amount is in kobo.
+type RefundResponse struct {
+	RefundID         string `json:"refund_id"`
+	PaymentReference string `json:"payment_reference"`
+	Amount           int64  `json:"amount"`
+	Currency         string `json:"currency"`
+	Status           string `json:"status"`
+	LastError        string `json:"last_error,omitempty"`
+}
+
+type CancelOrderResponse struct {
+	OrderID string           `json:"order_id"`
+	Refunds []RefundResponse `json:"refunds"`
+}
+
 type PaystackTransactionEvent struct {
 	Event string                  `json:"event"`
 	Data  PaystackTransactionData `json:"data"`

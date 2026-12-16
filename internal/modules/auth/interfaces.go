@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"context"
-	"mekoko/internal/domain"
 	"time"
 )
 
@@ -11,6 +9,7 @@ type TokenGenerator interface {
 	GenerateRefreshToken(userID, sid string) (string, string, time.Time, error)
 }
 
-type EmailSender interface {
-	SendEmail(ctx context.Context, payload *domain.Email) (string, error)
+// Notifier wakes the outbox worker, so a queued email is sent straight away.
+type Notifier interface {
+	Wake()
 }

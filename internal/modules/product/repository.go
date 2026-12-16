@@ -3,9 +3,12 @@ package product
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"mekoko/internal/domain"
 	"strings"
+
+	"github.com/lib/pq"
 )
 
 type DBTX interface {
@@ -27,6 +30,8 @@ func NewRepository(db DBTX) *Repository {
 func (r *Repository) WithTx(db *sql.Tx) *Repository {
 	return &Repository{db: db}
 }
+
+// All prices in this file are in kobo, as stored. Handlers convert to naira.
 
 func (r *Repository) AddProduct(ctx context.Context, newProduct NewProduct) (*domain.Product, error) {
 	query := `
@@ -54,25 +59,134 @@ func (r *Repository) AddProductVariant(ctx context.Context, newVariant NewVarian
 	return err
 }
 
+// SlugExists reports whether a product already uses slug.
+func (r *Repository) SlugExists(ctx context.Context, slug string) (bool, error) {
+	var exists bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM products WHERE slug = $1)`, slug).Scan(&exists)
+	return exists, err
+}
+
+// productColumns is the column list every product read selects, in the
+// order scanProductRows expects. The variant columns can be NULL when the
+// query LEFT JOINs variants (admin reads show products with none).
+const productColumns = `
+	p.id, p.public_id, p.name, p.discount_percentage, p.base_price, p.description,
+	COALESCE(p.slug, ''), p.is_active,
+	v.id, v.public_id, v.color, COALESCE(v.size, ''), v.image_url, v.stock_quantity, v.is_active
+`
+
+// scanProductRows groups product×variant rows into products, keeping the
+// order the query returned them in.
+func scanProductRows(rows *sql.Rows) ([]domain.Product, error) {
+	products := make([]domain.Product, 0)
+	index := make(map[int64]int)
+
+	for rows.Next() {
+		var (
+			p             domain.Product
+			variantID     sql.NullInt64
+			variantPublic sql.NullString
+			color         sql.NullString
+			size          sql.NullString
+			imageURL      sql.NullString
+			stock         sql.NullInt64
+			variantActive sql.NullBool
+		)
+
+		if err := rows.Scan(
+			&p.ID, &p.PublicID, &p.Name, &p.DiscountPercentage, &p.BasePrice, &p.Description,
+			&p.Slug, &p.IsActive,
+			&variantID, &variantPublic, &color, &size, &imageURL, &stock, &variantActive,
+		); err != nil {
+			return nil, err
+		}
+
+		i, seen := index[p.ID]
+		if !seen {
+			p.Variants = make([]domain.ProductVariant, 0, 1)
+			products = append(products, p)
+			i = len(products) - 1
+			index[p.ID] = i
+		}
+
+		if variantID.Valid {
+			products[i].Variants = append(products[i].Variants, domain.ProductVariant{
+				ID:            variantID.Int64,
+				PublicID:      variantPublic.String,
+				ProductID:     p.ID,
+				Color:         color.String,
+				Size:          size.String,
+				ImageURL:      imageURL.String,
+				StockQuantity: stock.Int64,
+				IsActive:      variantActive.Bool,
+			})
+		}
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return products, nil
+}
+
+func (r *Repository) queryProducts(ctx context.Context, query string, args ...any) ([]domain.Product, error) {
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanProductRows(rows)
+}
+
+// productFilterConditions builds the WHERE conditions for the shop's product
+// filter. Placeholders start at $firstParam, so the same conditions can be
+// used in the page query (after LIMIT and OFFSET) and in the count query.
+// Prices in the filter are in naira, as the shop shows them.
+func productFilterConditions(filter Filter, firstParam int) ([]string, []any) {
+	conditions := []string{"products.is_active"}
+	args := []any{}
+
+	next := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", firstParam+len(args)-1)
+	}
+
+	if len(filter.Color) > 0 {
+		conditions = append(conditions, fmt.Sprintf(
+			"EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = products.id AND pv.is_active AND pv.color = ANY(%s))",
+			next(pq.Array(filter.Color))))
+	}
+
+	if filter.MaxPrice != nil {
+		conditions = append(conditions, "products.base_price <= "+next(*filter.MaxPrice*100))
+	}
+
+	if filter.MinPrice != nil {
+		conditions = append(conditions, "products.base_price >= "+next(*filter.MinPrice*100))
+	}
+
+	return conditions, args
+}
+
+// GetProductsWithFilter is the shop's product list: active products with
+// their active variants, one page of products at a time.
 func (r *Repository) GetProductsWithFilter(ctx context.Context, limit int, offset int, filter Filter) ([]domain.Product, int64, error) {
-	var pOrderBy string
-	var productsOrderBy string
+	// orderBy sorts the products subquery; outerOrderBy repeats it on the
+	// joined rows. id breaks ties so pages don't overlap.
+	var orderBy, outerOrderBy string
 	switch strings.TrimSpace(strings.ToLower(string(filter.Order))) {
-	case strings.ToLower(string(FilterPriceASC)):
-		pOrderBy = "p.base_price ASC"
-		productsOrderBy = "products.base_price ASC"
-	case strings.ToLower(string(FilterPriceDESC)):
-		pOrderBy = "p.base_price DESC"
-		productsOrderBy = "products.base_price DESC"
-	case strings.ToLower(string(FilterOldestFirst)):
-		pOrderBy = "p.created_at ASC"
-		productsOrderBy = "products.created_at ASC"
-	case strings.ToLower(string(FilterNewestFirst)):
-		pOrderBy = "p.created_at DESC"
-		productsOrderBy = "products.created_at DESC"
+	case string(FilterPriceASC):
+		orderBy, outerOrderBy = "base_price ASC, id ASC", "p.base_price ASC, p.id ASC"
+	case string(FilterPriceDESC):
+		orderBy, outerOrderBy = "base_price DESC, id ASC", "p.base_price DESC, p.id ASC"
+	case string(FilterOldestFirst):
+		orderBy, outerOrderBy = "created_at ASC, id ASC", "p.created_at ASC, p.id ASC"
+	case string(FilterNewestFirst):
+		orderBy, outerOrderBy = "created_at DESC, id DESC", "p.created_at DESC, p.id DESC"
 	default:
-		pOrderBy = "p.id ASC"
-		productsOrderBy = "products.id ASC"
+		orderBy, outerOrderBy = "id ASC", "p.id ASC"
 	}
 
 	if limit <= 0 {
@@ -83,367 +197,186 @@ func (r *Repository) GetProductsWithFilter(ctx context.Context, limit int, offse
 		offset = 0
 	}
 
-	args := []any{limit, offset}
-	conditions := []string{}
-	filterConditions := []string{}
+	pageConditions, pageArgs := productFilterConditions(filter, 3)
+	countConditions, countArgs := productFilterConditions(filter, 1)
 
-	if filter.Color != nil {
-		args = append(args, filter.Color)
-		filterConditions = append(filterConditions, fmt.Sprintf("EXISTS (SELECT 1 FROM product_variants WHERE product_variants.product_id = products.id AND product_variants.color = ANY($%d))", len(args)-2))
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM product_variants WHERE product_variants.product_id = products.id AND product_variants.color = ANY($%d))", len(args)))
-	}
-
-	if filter.MaxPrice != nil {
-		args = append(args, *filter.MaxPrice)
-		filterConditions = append(filterConditions, fmt.Sprintf("base_price <= $%d", len(args)-2))
-		conditions = append(conditions, fmt.Sprintf("products.base_price <= $%d", len(args)))
-	}
-
-	if filter.MinPrice != nil {
-		args = append(args, *filter.MinPrice)
-		filterConditions = append(filterConditions, fmt.Sprintf("base_price >= $%d", len(args)-2))
-		conditions = append(conditions, fmt.Sprintf("products.base_price >= $%d", len(args)))
-	}
-
-	whereClause := ""
-	filterWhereClause := ""
-
-	if len(conditions) > 0 {
-		whereClause = "WHERE " + strings.Join(conditions, " AND ")
-	}
-
-	if len(filterConditions) > 0 {
-		filterWhereClause = " WHERE " + strings.Join(filterConditions, " AND ")
-	}
-
+	// The page is taken over products (in the subquery), so a page never
+	// cuts a product's variants in half. The outer ORDER BY repeats the
+	// subquery's order, which the join would otherwise lose.
 	query := fmt.Sprintf(`
-		SELECT p.id, p.public_id, p.name, p.discount_percentage, p.base_price, p.description, p.slug, product_variants.id, product_variants.public_id, product_variants.product_id, product_variants.color, product_variants.size, product_variants.image_url, product_variants.stock_quantity
-		FROM (SELECT * FROM products %s ORDER BY %s LIMIT $1 OFFSET $2) AS p
-		JOIN product_variants ON product_variants.product_id = p.id
-		ORDER BY %s
-	`, whereClause, productsOrderBy, pOrderBy)
+		SELECT %s
+		FROM (
+			SELECT * FROM products
+			WHERE %s
+			ORDER BY %s
+			LIMIT $1 OFFSET $2
+		) AS p
+		JOIN product_variants v ON v.product_id = p.id AND v.is_active
+		ORDER BY %s, v.id
+	`, productColumns, strings.Join(pageConditions, " AND "), orderBy, outerOrderBy)
 
-	countQuery := fmt.Sprintf(`
-		SELECT COUNT(*) FROM products %s
-	`, filterWhereClause)
-
-	var count int64
-
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	products, err := r.queryProducts(ctx, query, append([]any{limit, offset}, pageArgs...)...)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	defer rows.Close()
-
-	productMap := make(map[int64]*domain.Product)
-
-	for rows.Next() {
-		var (
-			productID                 int64
-			productPublicID           string
-			productName               string
-			productBasePrice          int64
-			productDiscountPercentage int
-			productDescription        string
-			productSlug               string
-			variantID                 int64
-			variantPublicID           string
-			variantProductID          int64
-			variantColor              string
-			variantSize               string
-			variantImageURL           string
-			variantStockQuantity      int64
-		)
-
-		if err := rows.Scan(
-			&productID,
-			&productPublicID,
-			&productName,
-			&productDiscountPercentage,
-			&productBasePrice,
-			&productDescription,
-			&productSlug,
-			&variantID,
-			&variantPublicID,
-			&variantProductID,
-			&variantColor,
-			&variantSize,
-			&variantImageURL,
-			&variantStockQuantity,
-		); err != nil {
-			return nil, 0, err
-		}
-
-		if productMap[productID] == nil {
-			productMap[productID] = &domain.Product{
-				ID:                 productID,
-				Name:               productName,
-				Description:        productDescription,
-				PublicID:           productPublicID,
-				BasePrice:          productBasePrice,
-				DiscountPercentage: productDiscountPercentage,
-				Slug:               productSlug,
-			}
-		}
-
-		productMap[productID].Variants = append(productMap[productID].Variants, domain.ProductVariant{
-			ID:            variantID,
-			Color:         variantColor,
-			Size:          variantSize,
-			StockQuantity: variantStockQuantity,
-			PublicID:      variantPublicID,
-			ProductID:     variantProductID,
-			ImageURL:      variantImageURL,
-		})
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, 0, err
-	}
-
-	products := make([]domain.Product, 0, len(productMap))
-	for _, p := range productMap {
-		products = append(products, *p)
-	}
-
-	countRow := r.db.QueryRowContext(ctx, countQuery, args[2:]...)
-	if err := countRow.Scan(&count); err != nil {
+	var count int64
+	countQuery := "SELECT COUNT(*) FROM products WHERE " + strings.Join(countConditions, " AND ")
+	if err := r.db.QueryRowContext(ctx, countQuery, countArgs...).Scan(&count); err != nil {
 		return nil, 0, err
 	}
 
 	return products, count, nil
 }
 
-func (r *Repository) GetProducts(ctx context.Context, limit, offset int) ([]domain.Product, int64, error) {
+// GetProductsForAdmin lists every product, active or not, newest first, with
+// all its variants. Products with no variants are included.
+func (r *Repository) GetProductsForAdmin(ctx context.Context, limit, offset int) ([]domain.Product, int64, error) {
 	query := `
-		SELECT products.public_id, products.slug, products.discount_percentage, products.base_price, products.description, product_variants.public_id, product_variants.color, product_variants.size, product_variants.image_url, product_variants.stock_quantity
-		FROM products
-		JOIN product_variants ON product_variants.product_id = products.id
-		LIMIT $1 OFFSET $2
+		SELECT ` + productColumns + `
+		FROM (SELECT * FROM products ORDER BY id DESC LIMIT $1 OFFSET $2) AS p
+		LEFT JOIN product_variants v ON v.product_id = p.id
+		ORDER BY p.id DESC, v.id
 	`
 
-	var count int64
-
-	rows, err := r.db.QueryContext(ctx, query, limit, offset)
+	products, err := r.queryProducts(ctx, query, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
 
-	productMap := make(map[int64]*domain.Product)
-	for rows.Next() {
-		var (
-			productID                 int64
-			productPublicID           string
-			productName               string
-			productBasePrice          int64
-			productDiscountPercentage int
-			productDescription        string
-			variantID                 int64
-			variantPublicID           string
-			variantProductID          int64
-			variantColor              string
-			variantSize               string
-			variantImageURL           string
-			variantStockQuantity      int64
-		)
-		if err := rows.Scan(
-			&productID,
-			&productPublicID,
-			&productName,
-			&productBasePrice,
-			&productDiscountPercentage,
-			&productDescription,
-			&variantID,
-			&variantPublicID,
-			&variantProductID,
-			&variantColor,
-			&variantSize,
-			&variantImageURL,
-			&variantStockQuantity,
-		); err != nil {
-			return nil, 0, err
-		}
-
-		if productMap[productID] == nil {
-			productMap[productID] = &domain.Product{
-				PublicID:           productPublicID,
-				Name:               productName,
-				DiscountPercentage: productDiscountPercentage,
-				BasePrice:          productBasePrice,
-				Description:        productDescription,
-				Variants:           make([]domain.ProductVariant, 0, 1),
-			}
-		}
-
-		productMap[productID].Variants = append(productMap[productID].Variants, domain.ProductVariant{
-			PublicID:      variantPublicID,
-			Color:         variantColor,
-			Size:          variantSize,
-			ImageURL:      variantImageURL,
-			StockQuantity: variantStockQuantity,
-		})
-	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, err
-	}
-
-	products := make([]domain.Product, 0, len(productMap))
-	for _, product := range productMap {
-		products = append(products, *product)
-	}
-
-	countRow := r.db.QueryRowContext(ctx, query, limit, offset)
-	if err := countRow.Scan(&count); err != nil {
+	var count int64
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM products`).Scan(&count); err != nil {
 		return nil, 0, err
 	}
 
 	return products, count, nil
 }
 
+// getOneProduct runs a single-product query and returns sql.ErrNoRows when
+// it matched nothing.
+func (r *Repository) getOneProduct(ctx context.Context, query string, args ...any) (*domain.Product, error) {
+	products, err := r.queryProducts(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	if len(products) == 0 {
+		return nil, sql.ErrNoRows
+	}
+	return &products[0], nil
+}
+
+// GetProductByPublicID returns an active product with its active variants.
 func (r *Repository) GetProductByPublicID(ctx context.Context, publicID string) (*domain.Product, error) {
-	query := `
-		SELECT p.public_id, p.name, p.discount_percentage, p.base_price, p.description, product_variants.public_id, product_variants.color, product_variants.size, product_variants.image_url, product_variants.stock_quantity
+	return r.getOneProduct(ctx, `
+		SELECT `+productColumns+`
 		FROM products AS p
-		JOIN product_variants ON product_variants.product_id = p.id
-		WHERE p.public_id = $1`
-
-	rows, err := r.db.QueryContext(ctx, query, publicID)
-	if err != nil {
-		return nil, err
-	}
-
-	defer rows.Close()
-
-	var product *domain.Product
-	for rows.Next() {
-		var (
-			productPublicID           string
-			productName               string
-			productBasePrice          int64
-			productDiscountPercentage int
-			productDescription        string
-			productSlug,
-			variantPublicID string
-			variantColor         string
-			variantSize          string
-			variantImageURL      string
-			variantStockQuantity int64
-		)
-
-		if err := rows.Scan(
-			&productPublicID,
-			&productName,
-			&productDiscountPercentage,
-			&productBasePrice,
-			&productDescription,
-			&productSlug,
-			&variantPublicID,
-			&variantColor,
-			&variantSize,
-			&variantImageURL,
-			&variantStockQuantity,
-		); err != nil {
-			return nil, err
-		}
-
-		if product == nil {
-			product = &domain.Product{
-				Name:               productName,
-				Description:        productDescription,
-				PublicID:           productPublicID,
-				BasePrice:          productBasePrice / 100,
-				DiscountPercentage: productDiscountPercentage,
-				Slug:               productSlug,
-			}
-		}
-
-		product.Variants = append(product.Variants, domain.ProductVariant{
-			Color:         variantColor,
-			Size:          variantSize,
-			StockQuantity: variantStockQuantity,
-			PublicID:      variantPublicID,
-			ImageURL:      variantImageURL,
-		})
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return product, nil
+		JOIN product_variants v ON v.product_id = p.id AND v.is_active
+		WHERE p.public_id = $1 AND p.is_active
+		ORDER BY v.id
+	`, publicID)
 }
 
+// GetProductBySlug returns an active product with its active variants.
 func (r *Repository) GetProductBySlug(ctx context.Context, slug string) (*domain.Product, error) {
-	query := `
-		SELECT p.public_id, p.name, p.discount_percentage, p.base_price, p.description, p.slug, product_variants.public_id, product_variants.color, product_variants.size, product_variants.image_url, product_variants.stock_quantity
+	return r.getOneProduct(ctx, `
+		SELECT `+productColumns+`
 		FROM products AS p
-		JOIN product_variants ON product_variants.product_id = p.id
-		WHERE p.slug = $1`
-
-	rows, err := r.db.QueryContext(ctx, query, slug)
-	if err != nil {
-		return nil, err
-	}
-
-	defer rows.Close()
-
-	var product *domain.Product
-	for rows.Next() {
-		var (
-			productPublicID           string
-			productName               string
-			productDiscountPercentage int
-			productBasePrice          int64
-			productDescription        string
-			productSlug               string
-			variantPublicID           string
-			variantColor              string
-			variantSize               string
-			variantImageURL           string
-			variantStockQuantity      int64
-		)
-
-		if err := rows.Scan(
-			&productPublicID,
-			&productName,
-			&productDiscountPercentage,
-			&productBasePrice,
-			&productDescription,
-			&productSlug,
-			&variantPublicID,
-			&variantColor,
-			&variantSize,
-			&variantImageURL,
-			&variantStockQuantity,
-		); err != nil {
-			return nil, err
-		}
-
-		if product == nil {
-			product = &domain.Product{
-				Name:               productName,
-				Description:        productDescription,
-				PublicID:           productPublicID,
-				BasePrice:          productBasePrice / 100,
-				DiscountPercentage: productDiscountPercentage,
-				Slug:               productSlug,
-			}
-		}
-
-		product.Variants = append(product.Variants, domain.ProductVariant{
-			Color:         variantColor,
-			Size:          variantSize,
-			StockQuantity: variantStockQuantity,
-			PublicID:      variantPublicID,
-			ImageURL:      variantImageURL,
-		})
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return product, nil
+		JOIN product_variants v ON v.product_id = p.id AND v.is_active
+		WHERE p.slug = $1 AND p.is_active
+		ORDER BY v.id
+	`, slug)
 }
+
+// GetProductForAdmin returns a product whether or not it is active, with all
+// of its variants.
+func (r *Repository) GetProductForAdmin(ctx context.Context, publicID string) (*domain.Product, error) {
+	return r.getOneProduct(ctx, `
+		SELECT `+productColumns+`
+		FROM products AS p
+		LEFT JOIN product_variants v ON v.product_id = p.id
+		WHERE p.public_id = $1
+		ORDER BY v.id
+	`, publicID)
+}
+
+// FindProductIDByPublicID returns sql.ErrNoRows if there is no such product.
+func (r *Repository) FindProductIDByPublicID(ctx context.Context, publicID string) (int64, error) {
+	var id int64
+	err := r.db.QueryRowContext(ctx, `SELECT id FROM products WHERE public_id = $1`, publicID).Scan(&id)
+	return id, err
+}
+
+// UpdateProduct changes the fields that are set in u and leaves the rest
+// alone. It returns false if there is no such product.
+func (r *Repository) UpdateProduct(ctx context.Context, publicID string, u ProductUpdate) (bool, error) {
+	query := `
+		UPDATE products
+		SET name                = COALESCE($2, name),
+		    description         = COALESCE($3, description),
+		    base_price          = COALESCE($4, base_price),
+		    discount_percentage = COALESCE($5, discount_percentage),
+		    is_active           = COALESCE($6, is_active),
+		    updated_at          = NOW()
+		WHERE public_id = $1
+	`
+
+	res, err := r.db.ExecContext(ctx, query, publicID, u.Name, u.Description, u.BasePrice, u.DiscountPercentage, u.IsActive)
+	if err != nil {
+		return false, err
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+
+	return affected == 1, nil
+}
+
+// UpdateVariant changes the fields that are set in u and adds u.StockDelta
+// to the stock. The guard on stock is checked under the row lock the UPDATE
+// takes, so a restock or correction can run while customers are checking
+// out. It returns false if the variant doesn't belong to productID, or if
+// the change would take stock below zero; VariantExists tells them apart.
+func (r *Repository) UpdateVariant(ctx context.Context, productID int64, variantPublicID string, u VariantUpdate) (bool, error) {
+	query := `
+		UPDATE product_variants
+		SET color          = COALESCE($3, color),
+		    size           = COALESCE($4, size),
+		    image_url      = COALESCE($5, image_url),
+		    is_active      = COALESCE($6, is_active),
+		    stock_quantity = stock_quantity + COALESCE($7, 0),
+		    updated_at     = NOW()
+		WHERE product_id = $1 AND public_id = $2
+		  AND stock_quantity + COALESCE($7, 0) >= 0
+	`
+
+	res, err := r.db.ExecContext(ctx, query, productID, variantPublicID, u.Color, u.Size, u.ImageURL, u.IsActive, u.StockDelta)
+	if err != nil {
+		return false, err
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+
+	return affected == 1, nil
+}
+
+func (r *Repository) VariantExists(ctx context.Context, productID int64, variantPublicID string) (bool, error) {
+	var exists bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM product_variants WHERE product_id = $1 AND public_id = $2)`,
+		productID, variantPublicID).Scan(&exists)
+	return exists, err
+}
+
+// uniqueViolationOn reports whether err is Postgres refusing a duplicate on
+// the named constraint.
+func uniqueViolationOn(err error, constraint string) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == constraint
+}
+
+const variantColorConstraint = "uq_product_variants_product_color"
