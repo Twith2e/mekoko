@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -15,7 +16,7 @@ type Config struct {
 	BrevoApiKey         string
 	MekokoClientBaseURL string
 	AppName             string
-	AllowedOrigin       string
+	AllowedOrigins      []string
 	EmailSender         string
 	CloudinaryCloudName string
 	CloudinaryApiKey    string
@@ -39,7 +40,7 @@ func Load() Config {
 		BrevoApiKey:         getEnv("BREVO_API_KEY", ""),
 		MekokoClientBaseURL: getEnv("MEKOKO_CLIENT_BASE_URL", ""),
 		AppName:             getEnv("APP_NAME", "Mekoko"),
-		AllowedOrigin:       getEnv("ALLOWED_ORIGIN", "http://localhost:3000"),
+		AllowedOrigins:      splitOrigins(getEnv("ALLOWED_ORIGIN", "http://localhost:3000")),
 		EmailSender:         getEnv("EMAIL_SENDER", ""),
 		CloudinaryCloudName: getEnv("CLOUDINARY_CLOUD_NAME", ""),
 		CloudinaryApiKey:    getEnv("CLOUDINARY_API_KEY", ""),
@@ -71,4 +72,19 @@ func getEnvInt(key string, fallback int) int {
 	}
 
 	return parsed
+}
+
+// splitOrigins reads ALLOWED_ORIGIN as a comma-separated list, e.g.
+// "https://mekoko.ng,https://www.mekoko.ng,http://localhost:3000".
+// Spaces and trailing slashes are trimmed: a browser's Origin header never
+// ends in "/", so "https://mekoko.ng/" would never match.
+func splitOrigins(raw string) []string {
+	var origins []string
+	for _, o := range strings.Split(raw, ",") {
+		o = strings.TrimRight(strings.TrimSpace(o), "/")
+		if o != "" {
+			origins = append(origins, o)
+		}
+	}
+	return origins
 }
