@@ -84,15 +84,16 @@ func (r *Repository) FindVariantPrice(ctx context.Context, variantPublicID strin
 func (r *Repository) AddToCart(ctx context.Context, cartPublic_id string, user_id, variant_id, unit_price_at_selection, quantity int64) error {
 	query := `
 		INSERT INTO cart_items (public_id, user_id, variant_id, unit_price_at_selection, quantity)
-		VALUES ($1, $2, $3, $4, LEAST($5, $6))
+		VALUES ($1, $2, $3, $4, LEAST($5::bigint, $6::bigint))
 		ON CONFLICT (user_id, variant_id)
 		DO UPDATE SET
-			quantity = LEAST(cart_items.quantity + EXCLUDED.quantity, $6),
+			quantity = LEAST(cart_items.quantity + EXCLUDED.quantity, $6::bigint),
 			unit_price_at_selection = EXCLUDED.unit_price_at_selection,
 			updated_at = NOW()
 	`
 
 	if _, err := r.db.ExecContext(ctx, query, cartPublic_id, user_id, variant_id, unit_price_at_selection, quantity, MaxCartQuantity); err != nil {
+		log.Printf("failed to add variant %d to cart for user %d: %v", variant_id, user_id, err)
 		return err
 	}
 
